@@ -1,7 +1,9 @@
 """
 Real-Postgres tests (opt-in like the other *_pg files) of `copy_to_submission`: the validated state / district of the
-extraction are written to submissions.state / district in the SAME transaction as the extraction rows, cleared when a
-later extraction is not valid, and cleared when the session is reset (persona change, questionnaire relabel).
+extraction are written to submissions.state / district in the SAME transaction as the extraction rows, whatever the
+value (a label such as `Unmapped` or `Not answered` included, so a dashboard filter never drops a checked session), and
+cleared to NULL when the session is reset (persona change, questionnaire relabel) until the new extraction writes them.
+submissions.session_type is a copy of feedback_submissions.session_type, kept in step at ingest and on a persona change.
 A config without the key leaves the columns alone. Fake LLM only. SYNTHETIC data only.
 """
 import copy
@@ -65,13 +67,14 @@ def test_a_valid_state_and_district_are_copied_with_the_extraction():
 
 
 @pytest.mark.parametrize("state, district, expected", [
-    ("Prefer not to say", "Mysuru", (None, None)),            # no valid state: no district either
-    ("Karnataka", "Unmapped", ("Karnataka", None)),
-    ("Karnataka", "Outside India", ("Karnataka", None)),
-    ("Outside India", "Outside India", (None, None)),
-    ("Karnataka", "Prefer not to say", ("Karnataka", None)),
+    ("Prefer not to say", "Mysuru", ("Prefer not to say", "Mysuru")),     # the district stays next to an unusable state
+    ("Unmapped", "Bangalore Rural", ("Unmapped", "Bangalore Rural")),
+    ("Karnataka", "Unmapped", ("Karnataka", "Unmapped")),
+    ("Karnataka", "Outside India", ("Karnataka", "Outside India")),
+    ("Outside India", "Outside India", ("Outside India", "Outside India")),
+    ("Karnataka", "Prefer not to say", ("Karnataka", "Prefer not to say")),
 ])
-def test_only_a_valid_place_is_written_and_special_answers_leave_null(state, district, expected):
+def test_every_value_is_written_and_nothing_is_left_null_after_an_extraction(state, district, expected):
     async def body(conn, pool):
         sid = await _session(conn, masking=None)
         await _config(conn)
@@ -80,15 +83,26 @@ def test_only_a_valid_place_is_written_and_special_answers_leave_null(state, dis
     _run(body)
 
 
-def test_a_later_extraction_that_is_not_valid_clears_what_an_earlier_one_wrote():
+def test_a_later_extraction_overwrites_what_an_earlier_one_wrote():
     async def body(conn, pool):
         sid = await _session(conn, masking=None)
         await _config(conn)
         await _extract(pool, sid, "Karnataka", "Mysuru")
         await _extract(pool, sid, "Delhi", "Unmapped")
-        assert await _geo(conn, sid) == ("Delhi", None)
+        assert await _geo(conn, sid) == ("Delhi", "Unmapped")
         await _extract(pool, sid, "Unmapped", "Mysuru")
-        assert await _geo(conn, sid) == (None, None)
+        assert await _geo(conn, sid) == ("Unmapped", "Mysuru")
+    _run(body)
+
+
+def test_the_columns_equal_the_extracted_rows_after_an_extraction():
+    async def body(conn, pool):
+        sid = await _session(conn, masking=None)
+        await _config(conn)
+        await _extract(pool, sid, "Unmapped", "Bangalore Rural")
+        rows = {r["field_name"]: r["value"] for r in await conn.fetch(
+            "SELECT field_name, value FROM feedback_extracted_data WHERE submission_id = $1", sid)}
+        assert await _geo(conn, sid) == (rows["state"], rows["district"]) == ("Unmapped", "Bangalore Rural")
     _run(body)
 
 
@@ -170,3 +184,64 @@ def test_a_persona_change_of_an_existing_session_clears_the_copied_place():
         assert await conn.fetchval("SELECT count(*) FROM feedback_extracted_data WHERE submission_id = $1", sid) == 0
         assert await _geo(conn, sid) == (None, None)
     r._run(body)
+
+
+# ------------------------------------------------------------------------------------------------ submissions.session_type
+
+async def _persona(conn, sid):
+    row = await conn.fetchrow(
+        "SELECT s.session_type AS copy, fs.session_type AS original FROM submissions s "
+        "JOIN feedback_submissions fs ON fs.submission_id = s.submission_id AND fs.tenant_code = s.tenant_code "
+        "WHERE s.submission_id = $1", sid)
+    return row["copy"], row["original"]
+
+
+def test_the_session_type_is_copied_to_submissions_at_ingest():
+    async def body(conn, pool):
+        sid = await _session(conn, masking=None)
+        copy_, original = await _persona(conn, sid)
+        assert copy_ == original == "Youth_Voice"
+    _run(body)
+
+
+def test_a_persona_change_moves_the_copy_with_the_original():
+    r = _relabel_helpers()
+
+    async def body(conn, pool):
+        from app.database.operations import insert_or_update_submission
+        program = r._seeded("Youth")
+        event = factories.conversation_event(program, r.YOUTH, "mitra", "V1", bot_id="103")
+        sid = event["submissionId"]
+        await insert_or_update_submission(conn, event)
+        assert await _persona(conn, sid) == ("Youth_Voice", "Youth_Voice")
+        moved = json.loads(json.dumps(event))
+        moved["data"]["sessionType"] = "Parent_Voice"
+        await insert_or_update_submission(conn, moved)
+        assert await _persona(conn, sid) == ("Parent_Voice", "Parent_Voice")
+    r._run(body)
+
+
+def test_a_redelivery_with_the_same_persona_keeps_the_copy():
+    r = _relabel_helpers()
+
+    async def body(conn, pool):
+        from app.database.operations import insert_or_update_submission
+        program = r._seeded("Youth")
+        event = factories.conversation_event(program, r.YOUTH, "mitra", "V1", bot_id="103")
+        sid = event["submissionId"]
+        await insert_or_update_submission(conn, event)
+        await insert_or_update_submission(conn, json.loads(json.dumps(event)))
+        assert await _persona(conn, sid) == ("Youth_Voice", "Youth_Voice")
+    r._run(body)
+
+
+def test_the_copy_never_disagrees_with_the_original_anywhere():
+    """The drift check: no stored feedback session may have a copy that differs from its original."""
+    async def body(conn, pool):
+        await _session(conn, masking=None)
+        drift = await conn.fetchval(
+            "SELECT count(*) FROM submissions s JOIN feedback_submissions fs "
+            "ON fs.submission_id = s.submission_id AND fs.tenant_code = s.tenant_code "
+            "WHERE s.session_type IS DISTINCT FROM fs.session_type")
+        assert drift == 0
+    _run(body)

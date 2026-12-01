@@ -87,6 +87,7 @@ CREATE TABLE submissions (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     program_id      UUID REFERENCES programs(id) ON DELETE SET NULL,
     leader_id       UUID REFERENCES leader_category(id) ON DELETE SET NULL,
+    session_type    TEXT, -- feedback sessions only (NULL for story / discussion): a COPY of feedback_submissions.session_type so a dashboard can filter state / district by persona without a join. Written in the same transaction as the original (app/database/operations.py); `python tools/migrate_submissions_geography.py` fills it for older rows
     
     CONSTRAINT unique_submission_tenant UNIQUE (submission_id, tenant_code)
 );
@@ -627,6 +628,13 @@ CREATE INDEX IF NOT EXISTS idx_feedbacks_source ON feedbacks (source);
 ALTER TABLE config ADD COLUMN IF NOT EXISTS session_type TEXT;
 ALTER TABLE feedback_submissions ADD COLUMN IF NOT EXISTS session_type TEXT;
 ALTER TABLE feedback_submissions ADD COLUMN IF NOT EXISTS questionnaire_version TEXT;
+
+-- Databases created before submissions.session_type existed: the column is added here at every startup (nullable; the
+-- rows already stored are filled once by `python tools/migrate_submissions_geography.py`). The partial index serves the
+-- dashboards' persona filter and its linked state / district drop-downs.
+ALTER TABLE submissions ADD COLUMN IF NOT EXISTS session_type TEXT;
+CREATE INDEX IF NOT EXISTS idx_submissions_session_type_geo
+    ON submissions (session_type, state, district) WHERE session_type IS NOT NULL;
 
 -- One config per (tenant, source, type, program, session_type): the bot id and the old key do not take part. The
 -- unique index is created by the function below, which NEVER raises: an older database may hold several config

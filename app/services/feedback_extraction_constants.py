@@ -61,9 +61,6 @@ LABEL_UNCLEAR = "Unclear"                # an answer that cannot be put in one b
 UNMAPPED_LABELS = (LABEL_UNMAPPED, LABEL_INVALID, LABEL_UNCLEAR)
 # In a multi-value field these labels stand alone: next to a real category they are dropped (the real answer wins).
 EXCLUSIVE_LABELS = (LABEL_PREFER_NOT_TO_SAY, LABEL_INVALID, LABEL_UNCLEAR, LABEL_UNMAPPED, "Unsure / don't know", "Outside India")
-# Answers that are not a place: never copied into submissions.state / district (see `copy_to_submission` in the config).
-NON_GEOGRAPHY_LABELS = (LABEL_NOT_ANSWERED, LABEL_NOT_APPLICABLE, LABEL_PREFER_NOT_TO_SAY, LABEL_INVALID, LABEL_UNMAPPED,
-                        LABEL_UNCLEAR, LABEL_OTHERS, "Outside India", "Unsure / don't know")
 # The submissions columns an extracted field may be copied to (the column names are fixed here, never taken from a config).
 SUBMISSION_GEOGRAPHY_COLUMNS = ("state", "district")
 MULTI_VALUE_SEPARATOR = ", "             # feedback_extracted_data.value of a multi-value field; the labels contain no comma
