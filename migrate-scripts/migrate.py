@@ -871,11 +871,17 @@ def post_csv_to_upload_api(cfg: Config, report_type: str, program_name: str, lea
         return False
 
 
+def _format_comma_id(val: Any) -> str:
+    """Formats a numeric ID with thousands-separator commas (e.g. 190946 -> '190,946')."""
+    s = str(val).strip() if val is not None else ""
+    return f"{int(s):,}" if s.isdigit() else s
+
+
 def build_story_csv_row(enriched_row: dict, raw_row: dict, expected_columns: Optional[list[str]] = None) -> dict:
     survey_params, raw_params = enriched_row["survey_params"], enriched_row["raw_params"]
     challenges = get_first_non_empty(to_list(raw_row.get("project_challenges")), to_list(survey_params.get("problem_statement")))
     row = {
-        "id": enriched_row["submission_id"],
+        "id": _format_comma_id(enriched_row["submission_id"]),
         "Title": enriched_row["title"],
         "User name": enriched_row["user_name"] or "",
         "Designation": enriched_row["designation"] or "",
@@ -944,7 +950,7 @@ def build_discussion_csv_row(enriched_row: dict, raw_row: dict) -> dict:
     )
 
     return {
-        "id": enriched_row["submission_id"],
+        "id": _format_comma_id(enriched_row["submission_id"]),
         "Title": enriched_row["title"],
         "User name": enriched_row["user_name"] or "",
         "User Location": format_location_with_state(enriched_row["location"], enriched_row["state"]),
@@ -986,6 +992,8 @@ def format_feedback_csv_row(row: dict) -> dict:
         val = row.get(col)
         if val is None:
             out[col] = ""
+        elif col == "submission_id":
+            out[col] = _format_comma_id(val)
         elif isinstance(val, (dict, list)):
             out[col] = json.dumps(val)
         elif isinstance(val, datetime):
@@ -1123,7 +1131,8 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
                 if sub_type != "feedback":
                     continue
                 src_val = src or "mitra"
-                grp_key = (prog_name, leader_cat, src_val)
+                row_st = str(row.get("session_type") or "")
+                grp_key = (prog_name, leader_cat, src_val, row_st)
                 sess_id = str(row.get("session") or row.get("submission_id"))
                 formatted_fb_row = format_feedback_csv_row(row)
                 feedback_sessions_map.setdefault(grp_key, {}).setdefault(sess_id, []).append(formatted_fb_row)
@@ -1179,9 +1188,9 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
         return part_success
 
     # Helper to post feedback groups
-    def post_feedback_batches(sessions_map: dict[tuple[str, str, str], dict[str, list[dict]]]) -> bool:
+    def post_feedback_batches(sessions_map: dict[tuple[str, str, str, str], dict[str, list[dict]]]) -> bool:
         fb_success = True
-        for (prog, ldr, src), sessions_dict in sessions_map.items():
+        for (prog, ldr, src, row_st), sessions_dict in sessions_map.items():
             session_keys = list(sessions_dict.keys())
             for start_idx in range(0, len(session_keys), cfg.feedback_batch_size):
                 chunk_keys = session_keys[start_idx:start_idx + cfg.feedback_batch_size]
@@ -1196,7 +1205,8 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
                     writer.writerow(r)
 
                 part_idx = (start_idx // cfg.feedback_batch_size) + 1
-                fn = f"migration_feedback_{ldr.replace(' ', '_')}_{run_id}_{ts}_part{part_idx}.csv"
+                st_slug = f"_{row_st.replace(' ', '_')}" if row_st else ""
+                fn = f"migration_feedback_{ldr.replace(' ', '_')}{st_slug}_{run_id}_{ts}_part{part_idx}.csv"
                 if not post_csv_to_upload_api(cfg, "feedback", prog, ldr, buf.getvalue(), fn, cfg.target_tenant_code, log, source=src):
                     fb_success = False
                 else:
