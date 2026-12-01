@@ -671,11 +671,14 @@ async def _write_feedback_submission(
                 """
                 INSERT INTO submissions (
                     session_id, submission_id, tenant_code, submission_type,
-                    state, district, submission_date, program_id, leader_id, status
+                    state, district, submission_date, program_id, leader_id, status, session_type
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10)
                 ON CONFLICT (submission_id, tenant_code) DO UPDATE SET
                     session_id = COALESCE(submissions.session_id, EXCLUDED.session_id),
+                    -- a copy of feedback_submissions.session_type (the persona filter of the dashboards), written in
+                    -- the same transaction as the original (the feedback_submissions upsert below)
+                    session_type = EXCLUDED.session_type,
                     state = COALESCE(EXCLUDED.state, submissions.state),
                     district = COALESCE(EXCLUDED.district, submissions.district),
                     submission_date = COALESCE(submissions.submission_date, EXCLUDED.submission_date),
@@ -683,6 +686,7 @@ async def _write_feedback_submission(
                     leader_id = COALESCE(EXCLUDED.leader_id, submissions.leader_id),
                     updated_at = now()
                 WHERE submissions.session_id IS NULL
+                   OR submissions.session_type IS DISTINCT FROM EXCLUDED.session_type
                    OR (EXCLUDED.state IS NOT NULL AND EXCLUDED.state IS DISTINCT FROM submissions.state)
                    OR (EXCLUDED.district IS NOT NULL AND EXCLUDED.district IS DISTINCT FROM submissions.district)
                    OR submissions.submission_date IS NULL
@@ -691,7 +695,7 @@ async def _write_feedback_submission(
                 RETURNING id, status, session_id, (xmax = 0) AS inserted
                 """,
                 session_id, submission_id, tenant_code, submission_type,
-                state, district, submission_date, program_id, leader_id,
+                state, district, submission_date, program_id, leader_id, session_type,
             )
         except asyncpg.exceptions.UniqueViolationError as e:
             if e.constraint_name == "submissions_session_id_key":

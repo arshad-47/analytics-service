@@ -579,6 +579,16 @@ async def migrate_legacy(
                               AND s.program_id IS NOT DISTINCT FROM $4::uuid
                             """, session_type, tenant_code, row["config_source"], row["program_id"])
                         result["sessions"]["session_type_set"] += int(tag.rsplit(" ", 1)[1])
+                        # submissions.session_type is a copy of the column set above: kept in step, same transaction
+                        await conn.execute(
+                            """
+                            UPDATE submissions s SET session_type = fs.session_type
+                            FROM feedback_submissions fs
+                            WHERE s.submission_id = fs.submission_id AND s.tenant_code = fs.tenant_code
+                              AND fs.tenant_code = $1 AND fs.source = $2 AND fs.session_type = $3
+                              AND s.program_id IS NOT DISTINCT FROM $4::uuid
+                              AND s.session_type IS DISTINCT FROM fs.session_type
+                            """, tenant_code, row["config_source"], session_type, row["program_id"])
                     adapter = legacy_adapter(config, row["config_source"])
                     if adapter == ADAPTER_WIDE_FORM:
                         versions = form_versions(config)

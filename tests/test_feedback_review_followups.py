@@ -81,10 +81,10 @@ def test_a_special_label_spelled_in_lower_case_is_still_the_special_label():
     assert state.value == "unmapped" and state.status == "unmapped"          # the configured spelling, the sentinel's status
 
 
-def test_a_lower_case_special_label_is_never_copied_to_submissions():
+def test_a_lower_case_special_label_is_copied_in_the_configured_spelling():
     config = fx.parse_extraction_config({**BASE, "fields": [STATE], "copy_to_submission": {"state": "state"}})
     result = fx.ExtractionResult((fx.FieldResult("state", "unmapped", "x", "extracted", 1.0),), False, ())
-    assert fx.submission_geography(config, result) == {"state": None, "district": None}
+    assert fx.submission_geography(config, result) == {"state": "unmapped"}
     good = fx.ExtractionResult((fx.FieldResult("state", "Karnataka", "x", "extracted", 1.0),), False, ())
     assert fx.submission_geography(config, good) == {"state": "Karnataka"}
 
@@ -95,14 +95,14 @@ def test_in_a_multi_field_a_lower_case_exclusive_label_stands_alone():
     assert _parse([field], {"kind": {"value": ["Physical", "Prefer not to say"], "raw": None}})["kind"].value == "Physical"
 
 
-# ------------------------------------------------------------------------------------------------ the district follows its state
+# ------------------------------------------------------------------------------------------------ the two columns are independent
 
-def test_a_state_only_mapping_clears_the_district_when_the_state_is_cleared():
+def test_a_state_only_mapping_never_touches_the_district_column():
     district = {"name": "district", "kind": "free_text", "description": "D."}
     config = fx.parse_extraction_config({**BASE, "fields": [STATE, district], "copy_to_submission": {"state": "state"}})
     result = fx.ExtractionResult((fx.FieldResult("state", "Not answered", None, "not_provided", None),
                                   fx.FieldResult("district", "Mysuru", "x", "extracted", 1.0)), False, ())
-    assert fx.submission_geography(config, result) == {"state": None, "district": None}
+    assert fx.submission_geography(config, result) == {"state": "Not answered"}      # no "district" key: that column is not written
 
 
 # ------------------------------------------------------------------------------------------------ billed masking usage
