@@ -3022,3 +3022,2932 @@ $cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of t
 WHERE EXISTS (SELECT 1 FROM config WHERE id = '1e8f69f1-2626-58dc-a0e8-786edcfc58fe'::uuid)
   AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '1e8f69f1-2626-58dc-a0e8-786edcfc58fe'::uuid)
 ON CONFLICT (config_id, version) DO NOTHING;
+
+-- =========================================================================
+-- Additional session_type configs (V2 / Luna / Cupshup)
+-- =========================================================================
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT 'c40057ce-9ec5-5534-a230-13e0fb2d8aec'::uuid, 'any', 'Parent voice V2 metadata extraction', 'feedback_extraction', '31dae489-5647-4d0b-91cb-1c5f53dba4ae'::uuid, 'mitra', NULL, 'Parent_Voice_V2', NULL, NULL
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = '31dae489-5647-4d0b-91cb-1c5f53dba4ae'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT 'c40057ce-9ec5-5534-a230-13e0fb2d8aec'::uuid, 1, TRUE, $cfg$
+{
+  "schema_version": 1,
+  "persona": "Parent",
+  "session_type": "Parent_Voice_V2",
+  "source_note": "Fields are the DOTS metadata columns of the persona. The category lists are the data team's finalised lists (1MV dashboard requirements sheet) in the engine's normalised spellings; Not answered and N/A are written by the engine and are not listed. Fields with `versions` exist in those questionnaire versions only (N/A otherwise); a field with `applies_when` is N/A unless the earlier field holds one of the listed values; `multi` fields may hold several categories. Sensitive fields are filled only when the respondent states them explicitly.",
+  "prompt_name": "Feedback Metadata Extraction - Parent",
+  "fields": [
+    {
+      "name": "state",
+      "kind": "category",
+      "description": "The Indian state or union territory the respondent's child (or, where the bot asked the parent's own state, the respondent) lives in, as answered to the bot's state question. Map spelling variants, abbreviations and older names to the official name. 'Delhi/NCR' or 'NCR' is decided with the place the respondent names: Noida, Greater Noida and Ghaziabad give Uttar Pradesh, Gurugram (Gurgaon) and Faridabad give Haryana, a Delhi place (or no place at all) gives Delhi. When the respondent names no state (or only a direction, a region or a city) but names a district or a city that belongs to exactly one state, answer with that state and say in the justification that it was derived; a name used in several states, with no state given, is Unmapped. A direction ('North India') or a place that is not one state or union territory is Unmapped. A place outside India makes the state 'Outside India' (and the district too).",
+      "categories": [
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chhattisgarh",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+        "Andaman and Nicobar Islands",
+        "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu",
+        "Delhi",
+        "Jammu and Kashmir",
+        "Ladakh",
+        "Lakshadweep",
+        "Puducherry",
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Delhi": "Delhi, New Delhi, NCT of Delhi; 'Delhi/NCR' or 'NCR' when the district is a Delhi district or none is given",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      },
+      "aliases": {
+        "Delhi": [
+          "New Delhi",
+          "NCT",
+          "NCT of Delhi",
+          "National Capital Territory of Delhi",
+          "Delhi NCT",
+          "Delhi NCR",
+          "Delhi/NCR",
+          "NCR",
+          "Dilli"
+        ],
+        "Odisha": [
+          "Orissa"
+        ],
+        "Puducherry": [
+          "Pondicherry",
+          "Pondy"
+        ],
+        "Uttarakhand": [
+          "Uttaranchal"
+        ],
+        "Telangana": [
+          "Telengana"
+        ],
+        "Tamil Nadu": [
+          "Tamilnadu",
+          "TN"
+        ],
+        "Uttar Pradesh": [
+          "UP",
+          "U.P."
+        ],
+        "Madhya Pradesh": [
+          "MP",
+          "M.P."
+        ],
+        "West Bengal": [
+          "WB",
+          "Bengal"
+        ],
+        "Jammu and Kashmir": [
+          "J&K",
+          "J and K",
+          "Jammu & Kashmir",
+          "Kashmir"
+        ],
+        "Andaman and Nicobar Islands": [
+          "Andaman",
+          "Nicobar",
+          "A&N Islands",
+          "Andaman & Nicobar Islands"
+        ],
+        "Dadra and Nagar Haveli and Daman and Diu": [
+          "Dadra and Nagar Haveli",
+          "Daman and Diu",
+          "Daman",
+          "Diu",
+          "Silvassa",
+          "Dadra & Nagar Haveli",
+          "Daman & Diu"
+        ]
+      }
+    },
+    {
+      "name": "district",
+      "kind": "free_text",
+      "description": "The district the respondent's child attends school in (or, where the bot asked the parent's own district, the district the respondent lives in) (free text). Return the commonly used official spelling of the district name (for example 'Bengaluru Urban', 'Mysuru'). If the bot asked the respondent to choose between districts, use the one they chose. Do not guess a district the respondent did not name. A city that is not itself a district name is answered with the district it belongs to when you are sure (Noida is in Gautam Buddha Nagar), otherwise Unmapped. A place outside India is 'Outside India', also when the state is. When there is no district to return, answer with one of the special answers.",
+      "categories": [
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      }
+    },
+    {
+      "name": "child_gender",
+      "kind": "category",
+      "description": "The gender of the respondent's CHILD, not of the parent (boy maps to Male, girl to Female), as answered to the bot's question about the child. A parent of several children gets every gender that applies, once each.",
+      "categories": [
+        "Male",
+        "Female",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know"
+      ],
+      "guidance": {
+        "Male": "boy, man, male",
+        "Female": "girl, woman, female",
+        "Others": "a valid gender that is not male or female, for example non-binary, transgender, 'something else'",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of their gender identity or do not know which option to choose"
+      },
+      "multi": true,
+      "versions": [
+        "V2"
+      ]
+    },
+    {
+      "name": "disability",
+      "kind": "category",
+      "description": "Whether the respondent's CHILD has a disability, as answered to the bot's disability question (or stated explicitly anywhere else in the conversation). If the respondent names a disability instead of answering yes or no, it is Yes.",
+      "categories": [
+        "Yes",
+        "No",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Yes": "the respondent says that they have a disability (or, for a parent, that the child has one), including when they state it while answering another question",
+        "No": "the respondent says there is none",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "versions": [
+        "V2"
+      ]
+    },
+    {
+      "name": "disability_type",
+      "kind": "category",
+      "description": "The kind of disability the respondent's CHILD has, only when disability is Yes. When there are several kinds, list each one.",
+      "categories": [
+        "Physical disability",
+        "Intellectual disability",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Physical disability": "any locomotor, visual or hearing disability, and speech impairments",
+        "Intellectual disability": "any cognitive impairment, specific learning disability, autism spectrum disorder or psychological disability",
+        "Others": "a valid disability that fits neither",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "multi": true,
+      "applies_when": {
+        "field": "disability",
+        "in": [
+          "Yes"
+        ]
+      }
+    },
+    {
+      "name": "respondent_relationship",
+      "kind": "category",
+      "description": "How the respondent is related to the child, as answered to the bot's relationship question.",
+      "categories": [
+        "Mother",
+        "Father",
+        "Guardian",
+        "Other relative",
+        "Unmapped",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Mother": "the child's mother",
+        "Father": "the child's father",
+        "Guardian": "the respondent explicitly says they are the child's guardian",
+        "Other relative": "any other family relationship, such as an aunt, uncle or grandparent",
+        "Unmapped": "the respondent says 'parent' or 'parents' without saying which one",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      }
+    },
+    {
+      "name": "school_type",
+      "kind": "category",
+      "description": "The type of school the respondent's child studies in, as answered to the bot's school question. An international school or a board, home schooling and open schooling are Others. If the answer is about a college (the question is about schools), it is Invalid response. An aided school is Others.",
+      "categories": [
+        "Government",
+        "Private",
+        "Others",
+        "Not sure",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Government": "government, govt or public (state-run school or institution)",
+        "Private": "private school or institution",
+        "Others": "any institution beyond the listed ones: home schooling, international, open schooling; also a government-aided school",
+        "Not sure": "the respondent says they are not sure of the institution type or do not know",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question, or an answer about a college (the question is about schools)"
+      }
+    },
+    {
+      "name": "child_grade",
+      "kind": "category",
+      "description": "The class the respondent's CHILD studies in, as a band. Only the older questionnaire asks it. A class given as a word ('fifth', '5th') is the number. A parent of several children gets every band that applies, once each. A child who dropped out gets the last COMPLETED level; a child who is not in school and has no further detail is Out of school.",
+      "categories": [
+        "Pre-primary",
+        "Primary (classes 1-5)",
+        "Middle (classes 6-8)",
+        "High school (classes 9-12)",
+        "Undergraduate/postgraduate",
+        "Skill programs",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know",
+        "Out of school / not currently enrolled"
+      ],
+      "guidance": {
+        "Pre-primary": "nursery, LKG, UKG, kindergarten and other pre-primary education",
+        "Primary (classes 1-5)": "classes 1 to 5",
+        "Middle (classes 6-8)": "classes 6 to 8",
+        "High school (classes 9-12)": "classes 9 to 12",
+        "Undergraduate/postgraduate": "bachelor's and master's degrees",
+        "Skill programs": "ITI, polytechnic, vocational programmes",
+        "Others": "a valid education category that is none of these, such as home schooling, alternative education, doctoral programmes",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of the grade or do not know",
+        "Out of school / not currently enrolled": "the respondent says the child dropped out or does not go to school, with no further detail"
+      },
+      "multi": true,
+      "versions": [
+        "V1",
+        "V2"
+      ]
+    },
+    {
+      "name": "parent_education",
+      "kind": "category",
+      "description": "Whether the RESPONDENT (the parent or guardian, not the child) went to school or college, as answered to the bot's question about their own education.",
+      "categories": [
+        "Yes",
+        "No",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Yes": "the respondent went to school or college",
+        "No": "the respondent says they never went to school",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      }
+    },
+    {
+      "name": "parent_education_level",
+      "kind": "category",
+      "description": "How far the RESPONDENT (the parent or guardian, not the child) studied, as a band: the highest level COMPLETED (a parent who dropped out of a BA completed class 12: High school). When parent_education is No, this is 'Did not go to school'.",
+      "categories": [
+        "Pre-primary",
+        "Primary (classes 1-5)",
+        "Middle (classes 6-8)",
+        "High school (classes 9-12)",
+        "Undergraduate/postgraduate",
+        "Skill programs",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know",
+        "Did not go to school"
+      ],
+      "guidance": {
+        "Pre-primary": "nursery, LKG, UKG, kindergarten and other pre-primary education",
+        "Primary (classes 1-5)": "classes 1 to 5",
+        "Middle (classes 6-8)": "classes 6 to 8",
+        "High school (classes 9-12)": "classes 9 to 12",
+        "Undergraduate/postgraduate": "bachelor's and master's degrees",
+        "Skill programs": "ITI, polytechnic, vocational programmes",
+        "Others": "a valid education category that is none of these, such as home schooling, alternative education, doctoral programmes",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of the grade or do not know",
+        "Did not go to school": "never went to school"
+      }
+    }
+  ],
+  "pii": {
+    "masking_prompt_name": "Feedback PII and Abusive-Language Detection",
+    "types": [
+      {
+        "name": "name",
+        "description": "a personal name of the respondent or of anyone they mention (family, teacher, friend)"
+      },
+      {
+        "name": "phone",
+        "description": "a phone number"
+      },
+      {
+        "name": "email",
+        "description": "an email address or a social media handle"
+      },
+      {
+        "name": "address",
+        "description": "a home address, street, house number, or a village/locality small enough to identify a person"
+      },
+      {
+        "name": "school_name",
+        "description": "the name of a specific school, college, institution or workplace"
+      },
+      {
+        "name": "id_number",
+        "description": "an identity or document number (Aadhaar, PAN, roll number, admission number)"
+      },
+      {
+        "name": "other",
+        "description": "any other detail that could identify a person"
+      }
+    ],
+    "min_digit_run": 8,
+    "min_digit_run_short_groups": 10,
+    "url_tlds": [
+      "com",
+      "in",
+      "org",
+      "net",
+      "co",
+      "io",
+      "me",
+      "edu",
+      "gov",
+      "app",
+      "link",
+      "ly",
+      "tv",
+      "info"
+    ],
+    "extraction_text": "original"
+  },
+  "limits": {
+    "max_respondent_message_chars": 20000,
+    "max_bot_message_chars": 4000,
+    "max_conversation_chars": 200000,
+    "max_value_chars": 120,
+    "max_raw_chars": 500
+  },
+  "placeholders": [
+    "n/a",
+    "na",
+    "n.a",
+    "nil",
+    "null",
+    "none",
+    "nan",
+    "undefined",
+    "unknown",
+    "not known",
+    "not provided",
+    "not specified",
+    "not applicable",
+    "not available",
+    "not mentioned",
+    "not given",
+    "not answered",
+    "no answer",
+    "no district",
+    "nothing",
+    "not sure",
+    "dont know",
+    "don't know",
+    "do not know",
+    "skip",
+    "skipped",
+    "नहीं पता",
+    "पता नहीं",
+    "लागू नहीं",
+    "idk",
+    "i dont know",
+    "i don't know",
+    "i do not know",
+    "no idea"
+  ],
+  "llm": {
+    "max_tokens": 10000
+  },
+  "copy_to_submission": {
+    "state": "state",
+    "district": "district"
+  }
+}
+$cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of the persona with the data team''s finalised category lists and the persona''s own prompt'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = 'c40057ce-9ec5-5534-a230-13e0fb2d8aec'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = 'c40057ce-9ec5-5534-a230-13e0fb2d8aec'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT 'f0406e07-f2c5-5cb4-b09f-b68be660a9dd'::uuid, 'any', 'Youth voice V2 metadata extraction', 'feedback_extraction', 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid, 'mitra', NULL, 'Youth_Voice_V2', NULL, NULL
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT 'f0406e07-f2c5-5cb4-b09f-b68be660a9dd'::uuid, 1, TRUE, $cfg$
+{
+  "schema_version": 1,
+  "persona": "Youth",
+  "session_type": "Youth_Voice_V2",
+  "source_note": "Fields are the DOTS metadata columns of the persona. The category lists are the data team's finalised lists (1MV dashboard requirements sheet) in the engine's normalised spellings; Not answered and N/A are written by the engine and are not listed. Fields with `versions` exist in those questionnaire versions only (N/A otherwise); a field with `applies_when` is N/A unless the earlier field holds one of the listed values; `multi` fields may hold several categories. Sensitive fields are filled only when the respondent states them explicitly.",
+  "prompt_name": "Feedback Metadata Extraction - Youth",
+  "fields": [
+    {
+      "name": "gender",
+      "kind": "category",
+      "description": "The gender of the respondent, as answered to the bot's gender question.",
+      "categories": [
+        "Male",
+        "Female",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know"
+      ],
+      "guidance": {
+        "Male": "boy, man, male",
+        "Female": "girl, woman, female",
+        "Others": "a valid gender that is not male or female, for example non-binary, transgender, 'something else'",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of their gender identity or do not know which option to choose"
+      }
+    },
+    {
+      "name": "age",
+      "kind": "integer",
+      "description": "The age of the respondent in years, as a number (the Youth bot is for 12 to 25, but older respondents answer it). Use the number the respondent states (decimals such as 15.5 are valid; 'around 16' is 16); do not compute an age from a class, a birth year or a date of birth. A stated range that lies inside one band is a number inside it; a range that spans two or more bands is Unclear.",
+      "categories": [
+        "Prefer not to say",
+        "Unclear",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unclear": "a range that spans two or more bands, or a vague answer such as 'thirty something'",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "min": 0,
+      "max": 120,
+      "bands": [
+        {
+          "label": "< 12",
+          "min": null,
+          "max": 12
+        },
+        {
+          "label": "≥ 12 and < 16",
+          "min": 12,
+          "max": 16
+        },
+        {
+          "label": "≥ 16 and < 22",
+          "min": 16,
+          "max": 22
+        },
+        {
+          "label": "≥ 22 and < 26",
+          "min": 22,
+          "max": 26
+        },
+        {
+          "label": "≥ 26 and < 30",
+          "min": 26,
+          "max": 30
+        },
+        {
+          "label": "≥ 30 and < 35",
+          "min": 30,
+          "max": 35
+        },
+        {
+          "label": "≥ 35 and < 40",
+          "min": 35,
+          "max": 40
+        },
+        {
+          "label": "≥ 40 and < 45",
+          "min": 40,
+          "max": 45
+        },
+        {
+          "label": "≥ 45 and < 50",
+          "min": 45,
+          "max": 50
+        },
+        {
+          "label": "≥ 50 and < 55",
+          "min": 50,
+          "max": 55
+        },
+        {
+          "label": "≥ 55 and < 60",
+          "min": 55,
+          "max": 60
+        },
+        {
+          "label": "≥ 60",
+          "min": 60,
+          "max": null
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "kind": "category",
+      "description": "The Indian state or union territory the respondent lives in, as answered to the bot's state question. Map spelling variants, abbreviations and older names to the official name. 'Delhi/NCR' or 'NCR' is decided with the place the respondent names: Noida, Greater Noida and Ghaziabad give Uttar Pradesh, Gurugram (Gurgaon) and Faridabad give Haryana, a Delhi place (or no place at all) gives Delhi. When the respondent names no state (or only a direction, a region or a city) but names a district or a city that belongs to exactly one state, answer with that state and say in the justification that it was derived; a name used in several states, with no state given, is Unmapped. A direction ('North India') or a place that is not one state or union territory is Unmapped. A place outside India makes the state 'Outside India' (and the district too).",
+      "categories": [
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chhattisgarh",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+        "Andaman and Nicobar Islands",
+        "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu",
+        "Delhi",
+        "Jammu and Kashmir",
+        "Ladakh",
+        "Lakshadweep",
+        "Puducherry",
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Delhi": "Delhi, New Delhi, NCT of Delhi; 'Delhi/NCR' or 'NCR' when the district is a Delhi district or none is given",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      },
+      "aliases": {
+        "Delhi": [
+          "New Delhi",
+          "NCT",
+          "NCT of Delhi",
+          "National Capital Territory of Delhi",
+          "Delhi NCT",
+          "Delhi NCR",
+          "Delhi/NCR",
+          "NCR",
+          "Dilli"
+        ],
+        "Odisha": [
+          "Orissa"
+        ],
+        "Puducherry": [
+          "Pondicherry",
+          "Pondy"
+        ],
+        "Uttarakhand": [
+          "Uttaranchal"
+        ],
+        "Telangana": [
+          "Telengana"
+        ],
+        "Tamil Nadu": [
+          "Tamilnadu",
+          "TN"
+        ],
+        "Uttar Pradesh": [
+          "UP",
+          "U.P."
+        ],
+        "Madhya Pradesh": [
+          "MP",
+          "M.P."
+        ],
+        "West Bengal": [
+          "WB",
+          "Bengal"
+        ],
+        "Jammu and Kashmir": [
+          "J&K",
+          "J and K",
+          "Jammu & Kashmir",
+          "Kashmir"
+        ],
+        "Andaman and Nicobar Islands": [
+          "Andaman",
+          "Nicobar",
+          "A&N Islands",
+          "Andaman & Nicobar Islands"
+        ],
+        "Dadra and Nagar Haveli and Daman and Diu": [
+          "Dadra and Nagar Haveli",
+          "Daman and Diu",
+          "Daman",
+          "Diu",
+          "Silvassa",
+          "Dadra & Nagar Haveli",
+          "Daman & Diu"
+        ]
+      }
+    },
+    {
+      "name": "district",
+      "kind": "free_text",
+      "description": "The district the respondent lives in (free text). Return the commonly used official spelling of the district name (for example 'Bengaluru Urban', 'Mysuru'). If the bot asked the respondent to choose between districts, use the one they chose. Do not guess a district the respondent did not name. A city that is not itself a district name is answered with the district it belongs to when you are sure (Noida is in Gautam Buddha Nagar), otherwise Unmapped. A place outside India is 'Outside India', also when the state is. When there is no district to return, answer with one of the special answers.",
+      "categories": [
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      }
+    },
+    {
+      "name": "current_activity_status",
+      "kind": "category",
+      "description": "What the respondent is doing right now (studying, working, self-employed, looking for work, something else), as answered to the bot's current-activity question. A respondent in two statuses (a student who works part time) gets both.",
+      "categories": [
+        "Studying",
+        "Working",
+        "Self-employed",
+        "Looking for work/unemployed",
+        "Not currently studying",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Studying": "in school, college or any course, or saying they go to a named school or college",
+        "Working": "employed by someone: public or private sector work, a job",
+        "Self-employed": "runs their own business or works for themselves (runs a cafe, a shop)",
+        "Looking for work/unemployed": "has no work and is looking for work",
+        "Not currently studying": "has dropped out, discontinued education, or is not enrolled in an educational institution",
+        "Others": "a valid status that is none of these, for example preparing for an exam, or caring for family and not looking for a job",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "multi": true
+    },
+    {
+      "name": "education_level",
+      "kind": "category",
+      "description": "The level of education the respondent is in, asked only of those who study. If the respondent says they dropped out, use the last COMPLETED level (someone who dropped out of a BA completed grade 12: Grade 11 to 12). A level below grade 6 is Others.",
+      "categories": [
+        "Grade 6 to 10",
+        "Grade 11 to 12",
+        "Skill programs",
+        "Pursuing undergraduate and postgraduate",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Grade 6 to 10": "school classes 6 to 10",
+        "Grade 11 to 12": "school classes 11 and 12",
+        "Skill programs": "ITI, polytechnic, vocational programmes",
+        "Pursuing undergraduate and postgraduate": "a bachelor's or master's course",
+        "Others": "a valid course that is not listed, such as a doctoral programme or a certificate course; also a level below grade 6",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "applies_when": {
+        "field": "current_activity_status",
+        "in": [
+          "Studying"
+        ]
+      }
+    },
+    {
+      "name": "course_details",
+      "kind": "category",
+      "description": "The stream or programme the respondent studies, matching education_level: a stream for Grade 11 to 12 (Science or Commerce; any other stream such as Arts or Humanities is Others), a trade for Skill programs, a degree for Pursuing undergraduate and postgraduate. Use only the values that belong to the respondent's education level; a valid course that is not listed is Others.",
+      "categories": [
+        "Science",
+        "Commerce",
+        "Electrical or electronics",
+        "Mechanical or manufacturing",
+        "Automobile or transport",
+        "Civil or construction",
+        "Computer or IT",
+        "Health",
+        "Beauty",
+        "Hospitality",
+        "Arts (BA or MA)",
+        "Science (B.Sc or M.Sc)",
+        "Commerce (B.Com or M.Com)",
+        "Technology (B.Tech or M.Tech)",
+        "Business administration (BBA or MBA)",
+        "Computer applications (BCA or MCA)",
+        "Medicine (MBBS or MD)",
+        "Law (LLB or LLM)",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Science": "the science stream of grades 11 and 12",
+        "Commerce": "the commerce stream of grades 11 and 12",
+        "Health": "health-related skill programmes (nursing assistant, lab technician, ...)",
+        "Arts (BA or MA)": "BA, MA or another arts / humanities degree",
+        "Technology (B.Tech or M.Tech)": "B.Tech, M.Tech, BE, ME",
+        "Medicine (MBBS or MD)": "MBBS, MD and similar medical degrees",
+        "Others": "a valid stream, trade or degree that is not listed (for example Arts or Humanities in grades 11-12, nursing, pharmacy, BDS, B.Ed)",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "applies_when": {
+        "field": "education_level",
+        "in": [
+          "Grade 11 to 12",
+          "Skill programs",
+          "Pursuing undergraduate and postgraduate"
+        ]
+      }
+    },
+    {
+      "name": "institution_type",
+      "kind": "category",
+      "description": "The type of school or institution the respondent studies in or studied in, as answered to the bot's institution question. An international school or a board, home schooling and open schooling are Others. If the answer is about a college (the question is about schools), it is Invalid response.",
+      "categories": [
+        "Government",
+        "Private",
+        "Government-aided",
+        "Others",
+        "Not sure",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Government": "government, govt or public (state-run school or institution)",
+        "Private": "private school or institution",
+        "Others": "any institution beyond the listed ones: home schooling, international, open schooling",
+        "Not sure": "the respondent says they are not sure of the institution type or do not know",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question, or an answer about a college (the question is about schools)",
+        "Government-aided": "an aided school or institution (privately run, funded by the government)"
+      }
+    },
+    {
+      "name": "monthly_household_income",
+      "kind": "category",
+      "description": "The household income per MONTH, as a band, for every questionnaire version. The older questionnaire asked for the income per YEAR and the newer one per MONTH. When the amount is per year (the respondent says annual, yearly, per year, a lakh a year, or the bot asked for the yearly income and the respondent gives a bare amount), divide it by 12 first, then pick the band; when it is per month, use it as is.",
+      "categories": [
+        "Zero income / no income",
+        "< ₹25,000",
+        "≥ ₹25,000 and < ₹66,000",
+        "≥ ₹66,000 and < ₹83,000",
+        "≥ ₹83,000",
+        "Don't know",
+        "Prefer not to say",
+        "Invalid response",
+        "Unclear"
+      ],
+      "guidance": {
+        "Zero income / no income": "the household has no income",
+        "Don't know": "the respondent says they are unsure or do not know the household income",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unclear": "a range that spans two or more bands, or an amount whose period (month or year) cannot be told",
+        "< ₹25,000": "a monthly amount above zero and below 25,000",
+        "≥ ₹25,000 and < ₹66,000": "a monthly amount from 25,000 up to but not including 66,000; 'around 25,000' belongs here",
+        "≥ ₹66,000 and < ₹83,000": "a monthly amount from 66,000 up to but not including 83,000",
+        "≥ ₹83,000": "a monthly amount of 83,000 or more"
+      }
+    },
+    {
+      "name": "disability",
+      "kind": "category",
+      "description": "Whether the respondent has a disability, as answered to the bot's disability question (or stated explicitly anywhere else in the conversation). If the respondent names a disability instead of answering yes or no, it is Yes.",
+      "categories": [
+        "Yes",
+        "No",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Yes": "the respondent says that they have a disability (or, for a parent, that the child has one), including when they state it while answering another question",
+        "No": "the respondent says there is none",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      }
+    },
+    {
+      "name": "disability_type",
+      "kind": "category",
+      "description": "The kind of disability the respondent has, only when disability is Yes. When there are several kinds, list each one.",
+      "categories": [
+        "Physical disability",
+        "Intellectual disability",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Physical disability": "any locomotor, visual or hearing disability, and speech impairments",
+        "Intellectual disability": "any cognitive impairment, specific learning disability, autism spectrum disorder or psychological disability",
+        "Others": "a valid disability that fits neither",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "multi": true,
+      "applies_when": {
+        "field": "disability",
+        "in": [
+          "Yes"
+        ]
+      }
+    }
+  ],
+  "pii": {
+    "masking_prompt_name": "Feedback PII and Abusive-Language Detection",
+    "types": [
+      {
+        "name": "name",
+        "description": "a personal name of the respondent or of anyone they mention (family, teacher, friend)"
+      },
+      {
+        "name": "phone",
+        "description": "a phone number"
+      },
+      {
+        "name": "email",
+        "description": "an email address or a social media handle"
+      },
+      {
+        "name": "address",
+        "description": "a home address, street, house number, or a village/locality small enough to identify a person"
+      },
+      {
+        "name": "school_name",
+        "description": "the name of a specific school, college, institution or workplace"
+      },
+      {
+        "name": "id_number",
+        "description": "an identity or document number (Aadhaar, PAN, roll number, admission number)"
+      },
+      {
+        "name": "other",
+        "description": "any other detail that could identify a person"
+      }
+    ],
+    "min_digit_run": 8,
+    "min_digit_run_short_groups": 10,
+    "url_tlds": [
+      "com",
+      "in",
+      "org",
+      "net",
+      "co",
+      "io",
+      "me",
+      "edu",
+      "gov",
+      "app",
+      "link",
+      "ly",
+      "tv",
+      "info"
+    ],
+    "extraction_text": "original"
+  },
+  "limits": {
+    "max_respondent_message_chars": 20000,
+    "max_bot_message_chars": 4000,
+    "max_conversation_chars": 200000,
+    "max_value_chars": 120,
+    "max_raw_chars": 500
+  },
+  "placeholders": [
+    "n/a",
+    "na",
+    "n.a",
+    "nil",
+    "null",
+    "none",
+    "nan",
+    "undefined",
+    "unknown",
+    "not known",
+    "not provided",
+    "not specified",
+    "not applicable",
+    "not available",
+    "not mentioned",
+    "not given",
+    "not answered",
+    "no answer",
+    "no district",
+    "nothing",
+    "not sure",
+    "dont know",
+    "don't know",
+    "do not know",
+    "skip",
+    "skipped",
+    "नहीं पता",
+    "पता नहीं",
+    "लागू नहीं",
+    "idk",
+    "i dont know",
+    "i don't know",
+    "i do not know",
+    "no idea"
+  ],
+  "llm": {
+    "max_tokens": 10000
+  },
+  "copy_to_submission": {
+    "state": "state",
+    "district": "district"
+  }
+}
+$cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of the persona with the data team''s finalised category lists and the persona''s own prompt'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = 'f0406e07-f2c5-5cb4-b09f-b68be660a9dd'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = 'f0406e07-f2c5-5cb4-b09f-b68be660a9dd'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT 'ba59e9d1-b3e0-5293-af66-427ee50f8a54'::uuid, 'any', 'Youth voice Cupshup metadata extraction', 'feedback_extraction', 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid, 'mitra', NULL, 'Youth_Voice_Cupshup', NULL, NULL
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT 'ba59e9d1-b3e0-5293-af66-427ee50f8a54'::uuid, 1, TRUE, $cfg$
+{
+  "schema_version": 1,
+  "persona": "Youth",
+  "session_type": "Youth_Voice_Cupshup",
+  "source_note": "Fields are the DOTS metadata columns of the persona. The category lists are the data team's finalised lists (1MV dashboard requirements sheet) in the engine's normalised spellings; Not answered and N/A are written by the engine and are not listed. Fields with `versions` exist in those questionnaire versions only (N/A otherwise); a field with `applies_when` is N/A unless the earlier field holds one of the listed values; `multi` fields may hold several categories. Sensitive fields are filled only when the respondent states them explicitly.",
+  "prompt_name": "Feedback Metadata Extraction - Youth",
+  "fields": [
+    {
+      "name": "gender",
+      "kind": "category",
+      "description": "The gender of the respondent, as answered to the bot's gender question.",
+      "categories": [
+        "Male",
+        "Female",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know"
+      ],
+      "guidance": {
+        "Male": "boy, man, male",
+        "Female": "girl, woman, female",
+        "Others": "a valid gender that is not male or female, for example non-binary, transgender, 'something else'",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of their gender identity or do not know which option to choose"
+      }
+    },
+    {
+      "name": "age",
+      "kind": "integer",
+      "description": "The age of the respondent in years, as a number (the Youth bot is for 12 to 25, but older respondents answer it). Use the number the respondent states (decimals such as 15.5 are valid; 'around 16' is 16); do not compute an age from a class, a birth year or a date of birth. A stated range that lies inside one band is a number inside it; a range that spans two or more bands is Unclear.",
+      "categories": [
+        "Prefer not to say",
+        "Unclear",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unclear": "a range that spans two or more bands, or a vague answer such as 'thirty something'",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "min": 0,
+      "max": 120,
+      "bands": [
+        {
+          "label": "< 12",
+          "min": null,
+          "max": 12
+        },
+        {
+          "label": "≥ 12 and < 16",
+          "min": 12,
+          "max": 16
+        },
+        {
+          "label": "≥ 16 and < 22",
+          "min": 16,
+          "max": 22
+        },
+        {
+          "label": "≥ 22 and < 26",
+          "min": 22,
+          "max": 26
+        },
+        {
+          "label": "≥ 26 and < 30",
+          "min": 26,
+          "max": 30
+        },
+        {
+          "label": "≥ 30 and < 35",
+          "min": 30,
+          "max": 35
+        },
+        {
+          "label": "≥ 35 and < 40",
+          "min": 35,
+          "max": 40
+        },
+        {
+          "label": "≥ 40 and < 45",
+          "min": 40,
+          "max": 45
+        },
+        {
+          "label": "≥ 45 and < 50",
+          "min": 45,
+          "max": 50
+        },
+        {
+          "label": "≥ 50 and < 55",
+          "min": 50,
+          "max": 55
+        },
+        {
+          "label": "≥ 55 and < 60",
+          "min": 55,
+          "max": 60
+        },
+        {
+          "label": "≥ 60",
+          "min": 60,
+          "max": null
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "kind": "category",
+      "description": "The Indian state or union territory the respondent lives in, as answered to the bot's state question. Map spelling variants, abbreviations and older names to the official name. 'Delhi/NCR' or 'NCR' is decided with the place the respondent names: Noida, Greater Noida and Ghaziabad give Uttar Pradesh, Gurugram (Gurgaon) and Faridabad give Haryana, a Delhi place (or no place at all) gives Delhi. When the respondent names no state (or only a direction, a region or a city) but names a district or a city that belongs to exactly one state, answer with that state and say in the justification that it was derived; a name used in several states, with no state given, is Unmapped. A direction ('North India') or a place that is not one state or union territory is Unmapped. A place outside India makes the state 'Outside India' (and the district too).",
+      "categories": [
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chhattisgarh",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+        "Andaman and Nicobar Islands",
+        "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu",
+        "Delhi",
+        "Jammu and Kashmir",
+        "Ladakh",
+        "Lakshadweep",
+        "Puducherry",
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Delhi": "Delhi, New Delhi, NCT of Delhi; 'Delhi/NCR' or 'NCR' when the district is a Delhi district or none is given",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      },
+      "aliases": {
+        "Delhi": [
+          "New Delhi",
+          "NCT",
+          "NCT of Delhi",
+          "National Capital Territory of Delhi",
+          "Delhi NCT",
+          "Delhi NCR",
+          "Delhi/NCR",
+          "NCR",
+          "Dilli"
+        ],
+        "Odisha": [
+          "Orissa"
+        ],
+        "Puducherry": [
+          "Pondicherry",
+          "Pondy"
+        ],
+        "Uttarakhand": [
+          "Uttaranchal"
+        ],
+        "Telangana": [
+          "Telengana"
+        ],
+        "Tamil Nadu": [
+          "Tamilnadu",
+          "TN"
+        ],
+        "Uttar Pradesh": [
+          "UP",
+          "U.P."
+        ],
+        "Madhya Pradesh": [
+          "MP",
+          "M.P."
+        ],
+        "West Bengal": [
+          "WB",
+          "Bengal"
+        ],
+        "Jammu and Kashmir": [
+          "J&K",
+          "J and K",
+          "Jammu & Kashmir",
+          "Kashmir"
+        ],
+        "Andaman and Nicobar Islands": [
+          "Andaman",
+          "Nicobar",
+          "A&N Islands",
+          "Andaman & Nicobar Islands"
+        ],
+        "Dadra and Nagar Haveli and Daman and Diu": [
+          "Dadra and Nagar Haveli",
+          "Daman and Diu",
+          "Daman",
+          "Diu",
+          "Silvassa",
+          "Dadra & Nagar Haveli",
+          "Daman & Diu"
+        ]
+      }
+    },
+    {
+      "name": "district",
+      "kind": "free_text",
+      "description": "The district the respondent lives in (free text). Return the commonly used official spelling of the district name (for example 'Bengaluru Urban', 'Mysuru'). If the bot asked the respondent to choose between districts, use the one they chose. Do not guess a district the respondent did not name. A city that is not itself a district name is answered with the district it belongs to when you are sure (Noida is in Gautam Buddha Nagar), otherwise Unmapped. A place outside India is 'Outside India', also when the state is. When there is no district to return, answer with one of the special answers.",
+      "categories": [
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      }
+    },
+    {
+      "name": "current_activity_status",
+      "kind": "category",
+      "description": "What the respondent is doing right now (studying, working, self-employed, looking for work, something else), as answered to the bot's current-activity question. A respondent in two statuses (a student who works part time) gets both.",
+      "categories": [
+        "Studying",
+        "Working",
+        "Self-employed",
+        "Looking for work/unemployed",
+        "Not currently studying",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Studying": "in school, college or any course, or saying they go to a named school or college",
+        "Working": "employed by someone: public or private sector work, a job",
+        "Self-employed": "runs their own business or works for themselves (runs a cafe, a shop)",
+        "Looking for work/unemployed": "has no work and is looking for work",
+        "Not currently studying": "has dropped out, discontinued education, or is not enrolled in an educational institution",
+        "Others": "a valid status that is none of these, for example preparing for an exam, or caring for family and not looking for a job",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "multi": true
+    },
+    {
+      "name": "education_level",
+      "kind": "category",
+      "description": "The level of education the respondent is in, asked only of those who study. If the respondent says they dropped out, use the last COMPLETED level (someone who dropped out of a BA completed grade 12: Grade 11 to 12). A level below grade 6 is Others.",
+      "categories": [
+        "Grade 6 to 10",
+        "Grade 11 to 12",
+        "Skill programs",
+        "Pursuing undergraduate and postgraduate",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Grade 6 to 10": "school classes 6 to 10",
+        "Grade 11 to 12": "school classes 11 and 12",
+        "Skill programs": "ITI, polytechnic, vocational programmes",
+        "Pursuing undergraduate and postgraduate": "a bachelor's or master's course",
+        "Others": "a valid course that is not listed, such as a doctoral programme or a certificate course; also a level below grade 6",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "applies_when": {
+        "field": "current_activity_status",
+        "in": [
+          "Studying"
+        ]
+      }
+    },
+    {
+      "name": "course_details",
+      "kind": "category",
+      "description": "The stream or programme the respondent studies, matching education_level: a stream for Grade 11 to 12 (Science or Commerce; any other stream such as Arts or Humanities is Others), a trade for Skill programs, a degree for Pursuing undergraduate and postgraduate. Use only the values that belong to the respondent's education level; a valid course that is not listed is Others.",
+      "categories": [
+        "Science",
+        "Commerce",
+        "Electrical or electronics",
+        "Mechanical or manufacturing",
+        "Automobile or transport",
+        "Civil or construction",
+        "Computer or IT",
+        "Health",
+        "Beauty",
+        "Hospitality",
+        "Arts (BA or MA)",
+        "Science (B.Sc or M.Sc)",
+        "Commerce (B.Com or M.Com)",
+        "Technology (B.Tech or M.Tech)",
+        "Business administration (BBA or MBA)",
+        "Computer applications (BCA or MCA)",
+        "Medicine (MBBS or MD)",
+        "Law (LLB or LLM)",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Science": "the science stream of grades 11 and 12",
+        "Commerce": "the commerce stream of grades 11 and 12",
+        "Health": "health-related skill programmes (nursing assistant, lab technician, ...)",
+        "Arts (BA or MA)": "BA, MA or another arts / humanities degree",
+        "Technology (B.Tech or M.Tech)": "B.Tech, M.Tech, BE, ME",
+        "Medicine (MBBS or MD)": "MBBS, MD and similar medical degrees",
+        "Others": "a valid stream, trade or degree that is not listed (for example Arts or Humanities in grades 11-12, nursing, pharmacy, BDS, B.Ed)",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "applies_when": {
+        "field": "education_level",
+        "in": [
+          "Grade 11 to 12",
+          "Skill programs",
+          "Pursuing undergraduate and postgraduate"
+        ]
+      }
+    },
+    {
+      "name": "institution_type",
+      "kind": "category",
+      "description": "The type of school or institution the respondent studies in or studied in, as answered to the bot's institution question. An international school or a board, home schooling and open schooling are Others. If the answer is about a college (the question is about schools), it is Invalid response.",
+      "categories": [
+        "Government",
+        "Private",
+        "Government-aided",
+        "Others",
+        "Not sure",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Government": "government, govt or public (state-run school or institution)",
+        "Private": "private school or institution",
+        "Others": "any institution beyond the listed ones: home schooling, international, open schooling",
+        "Not sure": "the respondent says they are not sure of the institution type or do not know",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question, or an answer about a college (the question is about schools)",
+        "Government-aided": "an aided school or institution (privately run, funded by the government)"
+      }
+    },
+    {
+      "name": "monthly_household_income",
+      "kind": "category",
+      "description": "The household income per MONTH, as a band, for every questionnaire version. The older questionnaire asked for the income per YEAR and the newer one per MONTH. When the amount is per year (the respondent says annual, yearly, per year, a lakh a year, or the bot asked for the yearly income and the respondent gives a bare amount), divide it by 12 first, then pick the band; when it is per month, use it as is.",
+      "categories": [
+        "Zero income / no income",
+        "< ₹25,000",
+        "≥ ₹25,000 and < ₹66,000",
+        "≥ ₹66,000 and < ₹83,000",
+        "≥ ₹83,000",
+        "Don't know",
+        "Prefer not to say",
+        "Invalid response",
+        "Unclear"
+      ],
+      "guidance": {
+        "Zero income / no income": "the household has no income",
+        "Don't know": "the respondent says they are unsure or do not know the household income",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unclear": "a range that spans two or more bands, or an amount whose period (month or year) cannot be told",
+        "< ₹25,000": "a monthly amount above zero and below 25,000",
+        "≥ ₹25,000 and < ₹66,000": "a monthly amount from 25,000 up to but not including 66,000; 'around 25,000' belongs here",
+        "≥ ₹66,000 and < ₹83,000": "a monthly amount from 66,000 up to but not including 83,000",
+        "≥ ₹83,000": "a monthly amount of 83,000 or more"
+      }
+    },
+    {
+      "name": "disability",
+      "kind": "category",
+      "description": "Whether the respondent has a disability, as answered to the bot's disability question (or stated explicitly anywhere else in the conversation). If the respondent names a disability instead of answering yes or no, it is Yes.",
+      "categories": [
+        "Yes",
+        "No",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Yes": "the respondent says that they have a disability (or, for a parent, that the child has one), including when they state it while answering another question",
+        "No": "the respondent says there is none",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      }
+    },
+    {
+      "name": "disability_type",
+      "kind": "category",
+      "description": "The kind of disability the respondent has, only when disability is Yes. When there are several kinds, list each one.",
+      "categories": [
+        "Physical disability",
+        "Intellectual disability",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Physical disability": "any locomotor, visual or hearing disability, and speech impairments",
+        "Intellectual disability": "any cognitive impairment, specific learning disability, autism spectrum disorder or psychological disability",
+        "Others": "a valid disability that fits neither",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "multi": true,
+      "applies_when": {
+        "field": "disability",
+        "in": [
+          "Yes"
+        ]
+      }
+    }
+  ],
+  "pii": {
+    "masking_prompt_name": "Feedback PII and Abusive-Language Detection",
+    "types": [
+      {
+        "name": "name",
+        "description": "a personal name of the respondent or of anyone they mention (family, teacher, friend)"
+      },
+      {
+        "name": "phone",
+        "description": "a phone number"
+      },
+      {
+        "name": "email",
+        "description": "an email address or a social media handle"
+      },
+      {
+        "name": "address",
+        "description": "a home address, street, house number, or a village/locality small enough to identify a person"
+      },
+      {
+        "name": "school_name",
+        "description": "the name of a specific school, college, institution or workplace"
+      },
+      {
+        "name": "id_number",
+        "description": "an identity or document number (Aadhaar, PAN, roll number, admission number)"
+      },
+      {
+        "name": "other",
+        "description": "any other detail that could identify a person"
+      }
+    ],
+    "min_digit_run": 8,
+    "min_digit_run_short_groups": 10,
+    "url_tlds": [
+      "com",
+      "in",
+      "org",
+      "net",
+      "co",
+      "io",
+      "me",
+      "edu",
+      "gov",
+      "app",
+      "link",
+      "ly",
+      "tv",
+      "info"
+    ],
+    "extraction_text": "original"
+  },
+  "limits": {
+    "max_respondent_message_chars": 20000,
+    "max_bot_message_chars": 4000,
+    "max_conversation_chars": 200000,
+    "max_value_chars": 120,
+    "max_raw_chars": 500
+  },
+  "placeholders": [
+    "n/a",
+    "na",
+    "n.a",
+    "nil",
+    "null",
+    "none",
+    "nan",
+    "undefined",
+    "unknown",
+    "not known",
+    "not provided",
+    "not specified",
+    "not applicable",
+    "not available",
+    "not mentioned",
+    "not given",
+    "not answered",
+    "no answer",
+    "no district",
+    "nothing",
+    "not sure",
+    "dont know",
+    "don't know",
+    "do not know",
+    "skip",
+    "skipped",
+    "नहीं पता",
+    "पता नहीं",
+    "लागू नहीं",
+    "idk",
+    "i dont know",
+    "i don't know",
+    "i do not know",
+    "no idea"
+  ],
+  "llm": {
+    "max_tokens": 10000
+  },
+  "copy_to_submission": {
+    "state": "state",
+    "district": "district"
+  }
+}
+$cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of the persona with the data team''s finalised category lists and the persona''s own prompt'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = 'ba59e9d1-b3e0-5293-af66-427ee50f8a54'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = 'ba59e9d1-b3e0-5293-af66-427ee50f8a54'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT 'a1aaee98-b575-5c03-acf5-c4a4ef84fe91'::uuid, 'any', 'General Public voice V2 metadata extraction', 'feedback_extraction', 'bc53156c-bcb9-4332-b817-f6c5ef4a0640'::uuid, 'mitra', NULL, 'General_Public_Voice_V2', NULL, NULL
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'bc53156c-bcb9-4332-b817-f6c5ef4a0640'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT 'a1aaee98-b575-5c03-acf5-c4a4ef84fe91'::uuid, 1, TRUE, $cfg$
+{
+  "schema_version": 1,
+  "persona": "General Public",
+  "session_type": "General_Public_Voice_V2",
+  "source_note": "Fields are the DOTS metadata columns of the persona. The category lists are the data team's finalised lists (1MV dashboard requirements sheet) in the engine's normalised spellings; Not answered and N/A are written by the engine and are not listed. Fields with `versions` exist in those questionnaire versions only (N/A otherwise); a field with `applies_when` is N/A unless the earlier field holds one of the listed values; `multi` fields may hold several categories. Sensitive fields are filled only when the respondent states them explicitly.",
+  "prompt_name": "Feedback Metadata Extraction - General Public",
+  "fields": [
+    {
+      "name": "gender",
+      "kind": "category",
+      "description": "The gender of the respondent, as answered to the bot's gender question.",
+      "categories": [
+        "Male",
+        "Female",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know"
+      ],
+      "guidance": {
+        "Male": "boy, man, male",
+        "Female": "girl, woman, female",
+        "Others": "a valid gender that is not male or female, for example non-binary, transgender, 'something else'",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of their gender identity or do not know which option to choose"
+      }
+    },
+    {
+      "name": "age",
+      "kind": "integer",
+      "description": "The age of the respondent in years, as a number. Use the number the respondent states (decimals such as 15.5 are valid; 'around 16' is 16); do not compute an age from a class, a birth year or a date of birth. A stated range that lies inside one band is a number inside it; a range that spans two or more bands is Unclear.",
+      "categories": [
+        "Prefer not to say",
+        "Unclear",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unclear": "a range that spans two or more bands, or a vague answer such as 'thirty something'",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question"
+      },
+      "min": 0,
+      "max": 120,
+      "bands": [
+        {
+          "label": "< 12",
+          "min": null,
+          "max": 12
+        },
+        {
+          "label": "≥ 12 and < 26",
+          "min": 12,
+          "max": 26
+        },
+        {
+          "label": "≥ 26 and < 36",
+          "min": 26,
+          "max": 36
+        },
+        {
+          "label": "≥ 36 and < 46",
+          "min": 36,
+          "max": 46
+        },
+        {
+          "label": "≥ 46 and < 60",
+          "min": 46,
+          "max": 60
+        },
+        {
+          "label": "≥ 60",
+          "min": 60,
+          "max": null
+        }
+      ]
+    },
+    {
+      "name": "state",
+      "kind": "category",
+      "description": "The Indian state or union territory the respondent lives in, as answered to the bot's state question. Map spelling variants, abbreviations and older names to the official name. 'Delhi/NCR' or 'NCR' is decided with the place the respondent names: Noida, Greater Noida and Ghaziabad give Uttar Pradesh, Gurugram (Gurgaon) and Faridabad give Haryana, a Delhi place (or no place at all) gives Delhi. When the respondent names no state (or only a direction, a region or a city) but names a district or a city that belongs to exactly one state, answer with that state and say in the justification that it was derived; a name used in several states, with no state given, is Unmapped. A direction ('North India') or a place that is not one state or union territory is Unmapped. A place outside India makes the state 'Outside India' (and the district too).",
+      "categories": [
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chhattisgarh",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+        "Andaman and Nicobar Islands",
+        "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu",
+        "Delhi",
+        "Jammu and Kashmir",
+        "Ladakh",
+        "Lakshadweep",
+        "Puducherry",
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Delhi": "Delhi, New Delhi, NCT of Delhi; 'Delhi/NCR' or 'NCR' when the district is a Delhi district or none is given",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      },
+      "aliases": {
+        "Delhi": [
+          "New Delhi",
+          "NCT",
+          "NCT of Delhi",
+          "National Capital Territory of Delhi",
+          "Delhi NCT",
+          "Delhi NCR",
+          "Delhi/NCR",
+          "NCR",
+          "Dilli"
+        ],
+        "Odisha": [
+          "Orissa"
+        ],
+        "Puducherry": [
+          "Pondicherry",
+          "Pondy"
+        ],
+        "Uttarakhand": [
+          "Uttaranchal"
+        ],
+        "Telangana": [
+          "Telengana"
+        ],
+        "Tamil Nadu": [
+          "Tamilnadu",
+          "TN"
+        ],
+        "Uttar Pradesh": [
+          "UP",
+          "U.P."
+        ],
+        "Madhya Pradesh": [
+          "MP",
+          "M.P."
+        ],
+        "West Bengal": [
+          "WB",
+          "Bengal"
+        ],
+        "Jammu and Kashmir": [
+          "J&K",
+          "J and K",
+          "Jammu & Kashmir",
+          "Kashmir"
+        ],
+        "Andaman and Nicobar Islands": [
+          "Andaman",
+          "Nicobar",
+          "A&N Islands",
+          "Andaman & Nicobar Islands"
+        ],
+        "Dadra and Nagar Haveli and Daman and Diu": [
+          "Dadra and Nagar Haveli",
+          "Daman and Diu",
+          "Daman",
+          "Diu",
+          "Silvassa",
+          "Dadra & Nagar Haveli",
+          "Daman & Diu"
+        ]
+      }
+    },
+    {
+      "name": "district",
+      "kind": "free_text",
+      "description": "The district the respondent lives in (free text). Return the commonly used official spelling of the district name (for example 'Bengaluru Urban', 'Mysuru'). If the bot asked the respondent to choose between districts, use the one they chose. Do not guess a district the respondent did not name. A city that is not itself a district name is answered with the district it belongs to when you are sure (Noida is in Gautam Buddha Nagar), otherwise Unmapped. A place outside India is 'Outside India', also when the state is. When there is no district to return, answer with one of the special answers.",
+      "categories": [
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      }
+    },
+    {
+      "name": "occupation",
+      "kind": "category",
+      "description": "The sector of the respondent's work, as answered to the bot's occupation question. An answer that is a job title (for example teacher, nurse, farmer) maps to the sector of that job. When the work could belong to two sectors, the sector of the work wins over the employer.",
+      "categories": [
+        "Education",
+        "Health",
+        "Government and public services",
+        "IT and services",
+        "Manufacturing",
+        "Agriculture",
+        "Retail and trade",
+        "NGO or social sector",
+        "Others",
+        "Not currently working",
+        "Homemaker",
+        "Student",
+        "Prefer not to say",
+        "Unclear",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Education": "teacher, tutor, anganwadi teacher, lecturer, school or college staff",
+        "Health": "doctor, nurse, dentist, healthcare assistant, ASHA worker, pharmacist, hospital staff",
+        "Government and public services": "government employee, civil servant, IAS, IPS, government officer, police, traffic police, army, navy, air force",
+        "IT and services": "developer, designer, IT support, software, BPO",
+        "Manufacturing": "factory worker, assembly line worker, textile or garment factory worker, automobile worker",
+        "Agriculture": "farmer, anything to do with farming, dairy, fishing",
+        "Retail and trade": "shopkeeper, retail salesperson, shop assistant, store manager, vendor, business owner",
+        "NGO or social sector": "NGO employee, social worker, community mobiliser, field coordinator, programme manager at an NGO, CSR professional",
+        "Others": "a valid occupation that fits none of the sectors, for example actor, musician, content creator, driver, electrician, tailor, construction or daily-wage worker, domestic worker, retired",
+        "Not currently working": "between jobs, looking for work, unemployed",
+        "Homemaker": "managing the household or caregiving as the main activity",
+        "Student": "in school, studying, in college",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unclear": "some information but not enough to tell the occupation or sector ('I work somewhere', 'I work in a private company')",
+        "Invalid response": "gibberish, nonsensical or irrelevant"
+      }
+    }
+  ],
+  "pii": {
+    "masking_prompt_name": "Feedback PII and Abusive-Language Detection",
+    "types": [
+      {
+        "name": "name",
+        "description": "a personal name of the respondent or of anyone they mention (family, teacher, friend)"
+      },
+      {
+        "name": "phone",
+        "description": "a phone number"
+      },
+      {
+        "name": "email",
+        "description": "an email address or a social media handle"
+      },
+      {
+        "name": "address",
+        "description": "a home address, street, house number, or a village/locality small enough to identify a person"
+      },
+      {
+        "name": "school_name",
+        "description": "the name of a specific school, college, institution or workplace"
+      },
+      {
+        "name": "id_number",
+        "description": "an identity or document number (Aadhaar, PAN, roll number, admission number)"
+      },
+      {
+        "name": "other",
+        "description": "any other detail that could identify a person"
+      }
+    ],
+    "min_digit_run": 8,
+    "min_digit_run_short_groups": 10,
+    "url_tlds": [
+      "com",
+      "in",
+      "org",
+      "net",
+      "co",
+      "io",
+      "me",
+      "edu",
+      "gov",
+      "app",
+      "link",
+      "ly",
+      "tv",
+      "info"
+    ],
+    "extraction_text": "original"
+  },
+  "limits": {
+    "max_respondent_message_chars": 20000,
+    "max_bot_message_chars": 4000,
+    "max_conversation_chars": 200000,
+    "max_value_chars": 120,
+    "max_raw_chars": 500
+  },
+  "placeholders": [
+    "n/a",
+    "na",
+    "n.a",
+    "nil",
+    "null",
+    "none",
+    "nan",
+    "undefined",
+    "unknown",
+    "not known",
+    "not provided",
+    "not specified",
+    "not applicable",
+    "not available",
+    "not mentioned",
+    "not given",
+    "not answered",
+    "no answer",
+    "no district",
+    "nothing",
+    "not sure",
+    "dont know",
+    "don't know",
+    "do not know",
+    "skip",
+    "skipped",
+    "नहीं पता",
+    "पता नहीं",
+    "लागू नहीं",
+    "idk",
+    "i dont know",
+    "i don't know",
+    "i do not know",
+    "no idea"
+  ],
+  "llm": {
+    "max_tokens": 10000
+  },
+  "copy_to_submission": {
+    "state": "state",
+    "district": "district"
+  }
+}
+$cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of the persona with the data team''s finalised category lists and the persona''s own prompt'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = 'a1aaee98-b575-5c03-acf5-c4a4ef84fe91'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = 'a1aaee98-b575-5c03-acf5-c4a4ef84fe91'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT '95982d3c-c1ee-59dc-aaec-42e3adaa76a0'::uuid, 'any', 'Educator voice Luna metadata extraction', 'feedback_extraction', 'b09ca040-f2cb-4c31-b0a8-07ce0acb69a2'::uuid, 'mitra', NULL, 'Educator_Voice_Luna', NULL, NULL
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'b09ca040-f2cb-4c31-b0a8-07ce0acb69a2'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT '95982d3c-c1ee-59dc-aaec-42e3adaa76a0'::uuid, 1, TRUE, $cfg$
+{
+  "schema_version": 1,
+  "persona": "Educator",
+  "session_type": "Educator_Voice_Luna",
+  "source_note": "Fields are the DOTS metadata columns of the persona. The category lists are the data team's finalised lists (1MV dashboard requirements sheet) in the engine's normalised spellings; Not answered and N/A are written by the engine and are not listed. Fields with `versions` exist in those questionnaire versions only (N/A otherwise); a field with `applies_when` is N/A unless the earlier field holds one of the listed values; `multi` fields may hold several categories. Sensitive fields are filled only when the respondent states them explicitly.",
+  "prompt_name": "Feedback Metadata Extraction - Educator",
+  "fields": [
+    {
+      "name": "state",
+      "kind": "category",
+      "description": "The Indian state or union territory the respondent lives in, as answered to the bot's state question. Map spelling variants, abbreviations and older names to the official name. 'Delhi/NCR' or 'NCR' is decided with the place the respondent names: Noida, Greater Noida and Ghaziabad give Uttar Pradesh, Gurugram (Gurgaon) and Faridabad give Haryana, a Delhi place (or no place at all) gives Delhi. When the respondent names no state (or only a direction, a region or a city) but names a district or a city that belongs to exactly one state, answer with that state and say in the justification that it was derived; a name used in several states, with no state given, is Unmapped. A direction ('North India') or a place that is not one state or union territory is Unmapped. A place outside India makes the state 'Outside India' (and the district too).",
+      "categories": [
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chhattisgarh",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+        "Andaman and Nicobar Islands",
+        "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu",
+        "Delhi",
+        "Jammu and Kashmir",
+        "Ladakh",
+        "Lakshadweep",
+        "Puducherry",
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Delhi": "Delhi, New Delhi, NCT of Delhi; 'Delhi/NCR' or 'NCR' when the district is a Delhi district or none is given",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      },
+      "aliases": {
+        "Delhi": [
+          "New Delhi",
+          "NCT",
+          "NCT of Delhi",
+          "National Capital Territory of Delhi",
+          "Delhi NCT",
+          "Delhi NCR",
+          "Delhi/NCR",
+          "NCR",
+          "Dilli"
+        ],
+        "Odisha": [
+          "Orissa"
+        ],
+        "Puducherry": [
+          "Pondicherry",
+          "Pondy"
+        ],
+        "Uttarakhand": [
+          "Uttaranchal"
+        ],
+        "Telangana": [
+          "Telengana"
+        ],
+        "Tamil Nadu": [
+          "Tamilnadu",
+          "TN"
+        ],
+        "Uttar Pradesh": [
+          "UP",
+          "U.P."
+        ],
+        "Madhya Pradesh": [
+          "MP",
+          "M.P."
+        ],
+        "West Bengal": [
+          "WB",
+          "Bengal"
+        ],
+        "Jammu and Kashmir": [
+          "J&K",
+          "J and K",
+          "Jammu & Kashmir",
+          "Kashmir"
+        ],
+        "Andaman and Nicobar Islands": [
+          "Andaman",
+          "Nicobar",
+          "A&N Islands",
+          "Andaman & Nicobar Islands"
+        ],
+        "Dadra and Nagar Haveli and Daman and Diu": [
+          "Dadra and Nagar Haveli",
+          "Daman and Diu",
+          "Daman",
+          "Diu",
+          "Silvassa",
+          "Dadra & Nagar Haveli",
+          "Daman & Diu"
+        ]
+      }
+    },
+    {
+      "name": "district",
+      "kind": "free_text",
+      "description": "The district the respondent teaches in (free text). Return the commonly used official spelling of the district name (for example 'Bengaluru Urban', 'Mysuru'). If the bot asked the respondent to choose between districts, use the one they chose. Do not guess a district the respondent did not name. A city that is not itself a district name is answered with the district it belongs to when you are sure (Noida is in Gautam Buddha Nagar), otherwise Unmapped. A place outside India is 'Outside India', also when the state is. When there is no district to return, answer with one of the special answers.",
+      "categories": [
+        "Prefer not to say",
+        "Unmapped",
+        "Invalid response",
+        "Outside India"
+      ],
+      "guidance": {
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Unmapped": "a place that does not identify one state / district: a direction, a region, a city, or a district name used in several states when no state is known",
+        "Invalid response": "names that sound like gibberish, or an answer that has nothing to do with the question",
+        "Outside India": "a place that is not in India"
+      }
+    },
+    {
+      "name": "gender",
+      "kind": "category",
+      "description": "The gender of the respondent, as answered to the bot's gender question.",
+      "categories": [
+        "Male",
+        "Female",
+        "Others",
+        "Prefer not to say",
+        "Invalid response",
+        "Unsure / don't know"
+      ],
+      "guidance": {
+        "Male": "boy, man, male",
+        "Female": "girl, woman, female",
+        "Others": "a valid gender that is not male or female, for example non-binary, transgender, 'something else'",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question",
+        "Unsure / don't know": "the respondent says they are unsure of their gender identity or do not know which option to choose"
+      }
+    },
+    {
+      "name": "institution_type",
+      "kind": "category",
+      "description": "The type of institution the respondent teaches at, as answered to the bot's institution question. An international school or a board, home schooling and open schooling are Others. If the answer is about a college (the question is about schools), it is Invalid response. An aided school is Others.",
+      "categories": [
+        "Government",
+        "Private",
+        "Others",
+        "Not sure",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Government": "government, govt or public (state-run school or institution)",
+        "Private": "private school or institution",
+        "Others": "any institution beyond the listed ones: home schooling, international, open schooling; also a government-aided school",
+        "Not sure": "the respondent says they are not sure of the institution type or do not know",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish or has nothing to do with the question, or an answer about a college (the question is about schools)"
+      }
+    },
+    {
+      "name": "teaching_level",
+      "kind": "category",
+      "description": "The level the respondent teaches, as a band. The bot asks 'primary, middle, high school or college': 'primary' is Primary, 'middle' is Middle, 'high school' is High school; 'college' alone is Undergraduate, and Postgraduate only when the respondent names a master's level. A respondent who teaches several levels gets every band that applies, once each.",
+      "categories": [
+        "Pre-primary",
+        "Primary (classes 1-5)",
+        "Middle (classes 6-8)",
+        "High school (classes 9-12)",
+        "Undergraduate",
+        "Postgraduate",
+        "Skill programs",
+        "Others",
+        "Prefer not to say",
+        "Invalid response"
+      ],
+      "guidance": {
+        "Pre-primary": "nursery, LKG, UKG, kindergarten and other pre-primary education",
+        "Primary (classes 1-5)": "classes 1 to 5",
+        "Middle (classes 6-8)": "classes 6 to 8",
+        "High school (classes 9-12)": "classes 9 to 12",
+        "Undergraduate": "teaches bachelor's degree students (for example BCom, BCA, BE)",
+        "Postgraduate": "teaches master's degree students (for example MBA, MCom)",
+        "Skill programs": "includes ITI, polytechnic, vocational programmes educators",
+        "Others": "valid education level categories that don't sit in any of the defined categories like homeschooling, alternative education, doctoral programs, tuitions",
+        "Prefer not to say": "the respondent explicitly says they do not want to share it (a skipped question or no answer is null, not this)",
+        "Invalid response": "a given answer that is gibberish, irrelevant, or has nothing to do with the question"
+      },
+      "multi": true
+    }
+  ],
+  "pii": {
+    "masking_prompt_name": "Feedback PII and Abusive-Language Detection",
+    "types": [
+      {
+        "name": "name",
+        "description": "a personal name of the respondent or of anyone they mention (family, teacher, friend)"
+      },
+      {
+        "name": "phone",
+        "description": "a phone number"
+      },
+      {
+        "name": "email",
+        "description": "an email address or a social media handle"
+      },
+      {
+        "name": "address",
+        "description": "a home address, street, house number, or a village/locality small enough to identify a person"
+      },
+      {
+        "name": "school_name",
+        "description": "the name of a specific school, college, institution or workplace"
+      },
+      {
+        "name": "id_number",
+        "description": "an identity or document number (Aadhaar, PAN, roll number, admission number)"
+      },
+      {
+        "name": "other",
+        "description": "any other detail that could identify a person"
+      }
+    ],
+    "min_digit_run": 8,
+    "min_digit_run_short_groups": 10,
+    "url_tlds": [
+      "com",
+      "in",
+      "org",
+      "net",
+      "co",
+      "io",
+      "me",
+      "edu",
+      "gov",
+      "app",
+      "link",
+      "ly",
+      "tv",
+      "info"
+    ],
+    "extraction_text": "original"
+  },
+  "limits": {
+    "max_respondent_message_chars": 20000,
+    "max_bot_message_chars": 4000,
+    "max_conversation_chars": 200000,
+    "max_value_chars": 120,
+    "max_raw_chars": 500
+  },
+  "placeholders": [
+    "n/a",
+    "na",
+    "n.a",
+    "nil",
+    "null",
+    "none",
+    "nan",
+    "undefined",
+    "unknown",
+    "not known",
+    "not provided",
+    "not specified",
+    "not applicable",
+    "not available",
+    "not mentioned",
+    "not given",
+    "not answered",
+    "no answer",
+    "no district",
+    "nothing",
+    "not sure",
+    "dont know",
+    "don't know",
+    "do not know",
+    "skip",
+    "skipped",
+    "नहीं पता",
+    "पता नहीं",
+    "लागू नहीं",
+    "idk",
+    "i dont know",
+    "i don't know",
+    "i do not know",
+    "no idea"
+  ],
+  "llm": {
+    "max_tokens": 10000
+  },
+  "copy_to_submission": {
+    "state": "state",
+    "district": "district"
+  }
+}
+$cfg$::jsonb, 'seed', 'Initial extraction config: the DOTS metadata columns of the persona with the data team''s finalised category lists and the persona''s own prompt'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = '95982d3c-c1ee-59dc-aaec-42e3adaa76a0'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '95982d3c-c1ee-59dc-aaec-42e3adaa76a0'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT '6df5125f-2c77-57bc-887c-76a6d4c29df4'::uuid, 'mitra', 'Parent voice V2 bot CSV validator', 'feedback_upload', '31dae489-5647-4d0b-91cb-1c5f53dba4ae'::uuid, 'mitra', NULL, 'Parent_Voice_V2', '88', '1MV Parent Voice'
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = '31dae489-5647-4d0b-91cb-1c5f53dba4ae'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT '6df5125f-2c77-57bc-887c-76a6d4c29df4'::uuid, 1, TRUE, $cfg$
+{
+  "session_type": "Parent_Voice_V2",
+  "adapter": "conversation_rows",
+  "column_map": {
+    "session_type": "session_type",
+    "session_status": "session_status",
+    "session": "session",
+    "submission_id": "submission_id",
+    "language": "language",
+    "sequence": "sequence",
+    "message": "message",
+    "created_at": "created_at",
+    "stage": "stage",
+    "sender_id": "sender_id",
+    "bot_id": "bot_id",
+    "bot_name": "bot_name",
+    "translated_message": "translated_message",
+    "conversation_row_id": "conversation_row_id",
+    "receiver_id": "receiver_id",
+    "updated_at": "updated_at"
+  },
+  "opening_row": {
+    "mode": "auto"
+  },
+  "questionnaire_versions": [
+    {
+      "key": "V1",
+      "effective_from": null
+    }
+  ],
+  "bot_sender_ids": [
+    "1"
+  ],
+  "message_map": {
+    "bot": {
+      "message": "translated_message",
+      "translated_message": "message"
+    },
+    "respondent": {
+      "message": "message",
+      "translated_message": "translated_message"
+    }
+  },
+  "sequence_offset": 1,
+  "completion_map": {
+    "COMPLETED": "COMPLETED",
+    "IN_PROGRESS": "IN_PROGRESS"
+  },
+  "closing_keys": [
+    "THANK_YOU",
+    "THANKYOU",
+    "CLOSING"
+  ],
+  "datetime": {
+    "fallback_timezone": "Asia/Kolkata"
+  },
+  "questions": [
+    {
+      "key": "STATE_IDENTIFICATION",
+      "text": "Which state do you stay in?"
+    }
+  ],
+  "max_csv_upload_bytes": 104857600,
+  "ingestion_schema": {
+    "create": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt",
+        "tags.programId",
+        "tags.leaderCategoryId",
+        "data.source",
+        "data.sessionType",
+        "data.questionnaireVersion",
+        "data.language",
+        "data.completionStatus",
+        "data.submissionDate",
+        "data.messages"
+      ],
+      "optional": [
+        "tags.state",
+        "tags.district",
+        "tags.programName",
+        "tags.leaderCategoryName",
+        "tags.source",
+        "data.botId",
+        "data.botName"
+      ]
+    },
+    "update": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ],
+      "newValuesNoEmpty": true
+    },
+    "delete": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ]
+    }
+  },
+  "process_steps": [
+    {
+      "name": "feedback_metadata_extraction"
+    }
+  ]
+}
+$cfg$::jsonb, 'seed', 'Initial format'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = '6df5125f-2c77-57bc-887c-76a6d4c29df4'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '6df5125f-2c77-57bc-887c-76a6d4c29df4'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT '91fc1c3b-9866-5fe4-aead-75f7acbed92e'::uuid, 'mitra', 'Youth voice V2 bot CSV validator', 'feedback_upload', 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid, 'mitra', NULL, 'Youth_Voice_V2', '90', '1MV Youth Voice'
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT '91fc1c3b-9866-5fe4-aead-75f7acbed92e'::uuid, 1, TRUE, $cfg$
+{
+  "session_type": "Youth_Voice_V2",
+  "adapter": "conversation_rows",
+  "column_map": {
+    "session_type": "session_type",
+    "session_status": "session_status",
+    "session": "session",
+    "submission_id": "submission_id",
+    "language": "language",
+    "sequence": "sequence",
+    "message": "message",
+    "created_at": "created_at",
+    "stage": "stage",
+    "sender_id": "sender_id",
+    "bot_id": "bot_id",
+    "bot_name": "bot_name",
+    "translated_message": "translated_message",
+    "conversation_row_id": "conversation_row_id",
+    "receiver_id": "receiver_id",
+    "updated_at": "updated_at"
+  },
+  "opening_row": {
+    "mode": "auto"
+  },
+  "questionnaire_versions": [
+    {
+      "key": "V1",
+      "effective_from": null
+    }
+  ],
+  "bot_sender_ids": [
+    "1"
+  ],
+  "message_map": {
+    "bot": {
+      "message": "translated_message",
+      "translated_message": "message"
+    },
+    "respondent": {
+      "message": "message",
+      "translated_message": "translated_message"
+    }
+  },
+  "sequence_offset": 1,
+  "completion_map": {
+    "COMPLETED": "COMPLETED",
+    "IN_PROGRESS": "IN_PROGRESS"
+  },
+  "closing_keys": [
+    "THANK_YOU",
+    "THANKYOU",
+    "CLOSING"
+  ],
+  "datetime": {
+    "fallback_timezone": "Asia/Kolkata"
+  },
+  "questions": [
+    {
+      "key": "AGE_IDENTIFICATION",
+      "text": "Can you please tell me your age?"
+    }
+  ],
+  "max_csv_upload_bytes": 104857600,
+  "ingestion_schema": {
+    "create": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt",
+        "tags.programId",
+        "tags.leaderCategoryId",
+        "data.source",
+        "data.sessionType",
+        "data.questionnaireVersion",
+        "data.language",
+        "data.completionStatus",
+        "data.submissionDate",
+        "data.messages"
+      ],
+      "optional": [
+        "tags.state",
+        "tags.district",
+        "tags.programName",
+        "tags.leaderCategoryName",
+        "tags.source",
+        "data.botId",
+        "data.botName"
+      ]
+    },
+    "update": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ],
+      "newValuesNoEmpty": true
+    },
+    "delete": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ]
+    }
+  },
+  "process_steps": [
+    {
+      "name": "feedback_metadata_extraction"
+    }
+  ]
+}
+$cfg$::jsonb, 'seed', 'Initial format'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = '91fc1c3b-9866-5fe4-aead-75f7acbed92e'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '91fc1c3b-9866-5fe4-aead-75f7acbed92e'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT '30508ce6-c490-5a4f-933d-d587f845b590'::uuid, 'mitra', 'Youth voice Cupshup bot CSV validator', 'feedback_upload', 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid, 'mitra', NULL, 'Youth_Voice_Cupshup', '90', '1MV Youth Voice'
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'dcd67b14-f0ac-4e71-87fd-fa818c8f2d6a'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT '30508ce6-c490-5a4f-933d-d587f845b590'::uuid, 1, TRUE, $cfg$
+{
+  "session_type": "Youth_Voice_Cupshup",
+  "adapter": "conversation_rows",
+  "column_map": {
+    "session_type": "session_type",
+    "session_status": "session_status",
+    "session": "session",
+    "submission_id": "submission_id",
+    "language": "language",
+    "sequence": "sequence",
+    "message": "message",
+    "created_at": "created_at",
+    "stage": "stage",
+    "sender_id": "sender_id",
+    "bot_id": "bot_id",
+    "bot_name": "bot_name",
+    "translated_message": "translated_message",
+    "conversation_row_id": "conversation_row_id",
+    "receiver_id": "receiver_id",
+    "updated_at": "updated_at"
+  },
+  "opening_row": {
+    "mode": "auto"
+  },
+  "questionnaire_versions": [
+    {
+      "key": "V1",
+      "effective_from": null
+    }
+  ],
+  "bot_sender_ids": [
+    "1"
+  ],
+  "message_map": {
+    "bot": {
+      "message": "translated_message",
+      "translated_message": "message"
+    },
+    "respondent": {
+      "message": "message",
+      "translated_message": "translated_message"
+    }
+  },
+  "sequence_offset": 1,
+  "completion_map": {
+    "COMPLETED": "COMPLETED",
+    "IN_PROGRESS": "IN_PROGRESS"
+  },
+  "closing_keys": [
+    "THANK_YOU",
+    "THANKYOU",
+    "CLOSING"
+  ],
+  "datetime": {
+    "fallback_timezone": "Asia/Kolkata"
+  },
+  "questions": [
+    {
+      "key": "AGE_IDENTIFICATION",
+      "text": "Can you please tell me your age?"
+    }
+  ],
+  "max_csv_upload_bytes": 104857600,
+  "ingestion_schema": {
+    "create": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt",
+        "tags.programId",
+        "tags.leaderCategoryId",
+        "data.source",
+        "data.sessionType",
+        "data.questionnaireVersion",
+        "data.language",
+        "data.completionStatus",
+        "data.submissionDate",
+        "data.messages"
+      ],
+      "optional": [
+        "tags.state",
+        "tags.district",
+        "tags.programName",
+        "tags.leaderCategoryName",
+        "tags.source",
+        "data.botId",
+        "data.botName"
+      ]
+    },
+    "update": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ],
+      "newValuesNoEmpty": true
+    },
+    "delete": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ]
+    }
+  },
+  "process_steps": [
+    {
+      "name": "feedback_metadata_extraction"
+    }
+  ]
+}
+$cfg$::jsonb, 'seed', 'Initial format'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = '30508ce6-c490-5a4f-933d-d587f845b590'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '30508ce6-c490-5a4f-933d-d587f845b590'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT '6b6c8b94-4bb8-5ab9-91df-ddb430594f59'::uuid, 'mitra', 'General Public voice V2 bot CSV validator', 'feedback_upload', 'bc53156c-bcb9-4332-b817-f6c5ef4a0640'::uuid, 'mitra', NULL, 'General_Public_Voice_V2', '89', '1MV General voice'
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'bc53156c-bcb9-4332-b817-f6c5ef4a0640'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT '6b6c8b94-4bb8-5ab9-91df-ddb430594f59'::uuid, 1, TRUE, $cfg$
+{
+  "session_type": "General_Public_Voice_V2",
+  "adapter": "conversation_rows",
+  "column_map": {
+    "session_type": "session_type",
+    "session_status": "session_status",
+    "session": "session",
+    "submission_id": "submission_id",
+    "language": "language",
+    "sequence": "sequence",
+    "message": "message",
+    "created_at": "created_at",
+    "stage": "stage",
+    "sender_id": "sender_id",
+    "bot_id": "bot_id",
+    "bot_name": "bot_name",
+    "translated_message": "translated_message",
+    "conversation_row_id": "conversation_row_id",
+    "receiver_id": "receiver_id",
+    "updated_at": "updated_at"
+  },
+  "opening_row": {
+    "mode": "auto"
+  },
+  "questionnaire_versions": [
+    {
+      "key": "V1",
+      "effective_from": null
+    }
+  ],
+  "bot_sender_ids": [
+    "1"
+  ],
+  "message_map": {
+    "bot": {
+      "message": "translated_message",
+      "translated_message": "message"
+    },
+    "respondent": {
+      "message": "message",
+      "translated_message": "translated_message"
+    }
+  },
+  "sequence_offset": 1,
+  "completion_map": {
+    "COMPLETED": "COMPLETED",
+    "IN_PROGRESS": "IN_PROGRESS"
+  },
+  "closing_keys": [
+    "THANK_YOU",
+    "THANKYOU",
+    "CLOSING"
+  ],
+  "datetime": {
+    "fallback_timezone": "Asia/Kolkata"
+  },
+  "questions": [
+    {
+      "key": "AGE_IDENTIFICATION",
+      "text": "Can you please tell me your age?"
+    }
+  ],
+  "max_csv_upload_bytes": 104857600,
+  "ingestion_schema": {
+    "create": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt",
+        "tags.programId",
+        "tags.leaderCategoryId",
+        "data.source",
+        "data.sessionType",
+        "data.questionnaireVersion",
+        "data.language",
+        "data.completionStatus",
+        "data.submissionDate",
+        "data.messages"
+      ],
+      "optional": [
+        "tags.state",
+        "tags.district",
+        "tags.programName",
+        "tags.leaderCategoryName",
+        "tags.source",
+        "data.botId",
+        "data.botName"
+      ]
+    },
+    "update": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ],
+      "newValuesNoEmpty": true
+    },
+    "delete": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ]
+    }
+  },
+  "process_steps": [
+    {
+      "name": "feedback_metadata_extraction"
+    }
+  ]
+}
+$cfg$::jsonb, 'seed', 'Initial format'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = '6b6c8b94-4bb8-5ab9-91df-ddb430594f59'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '6b6c8b94-4bb8-5ab9-91df-ddb430594f59'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
+
+INSERT INTO config (id, config_source, name, config_type, program_id, tenant_code, leader_id, session_type, bot_id, bot_name)
+SELECT 'bcb9522a-b43a-52eb-88be-842967a6e996'::uuid, 'mitra', 'Educator voice Luna bot CSV validator', 'feedback_upload', 'b09ca040-f2cb-4c31-b0a8-07ce0acb69a2'::uuid, 'mitra', NULL, 'Educator_Voice_Luna', '110', '1MV Educator Voice'
+WHERE EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')
+  AND EXISTS (SELECT 1 FROM programs WHERE id = 'b09ca040-f2cb-4c31-b0a8-07ce0acb69a2'::uuid)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO config_version (config_id, version, is_active, config, created_by, change_note)
+SELECT 'bcb9522a-b43a-52eb-88be-842967a6e996'::uuid, 1, TRUE, $cfg$
+{
+  "session_type": "Educator_Voice_Luna",
+  "adapter": "conversation_rows",
+  "column_map": {
+    "session_type": "session_type",
+    "session_status": "session_status",
+    "session": "session",
+    "submission_id": "submission_id",
+    "language": "language",
+    "sequence": "sequence",
+    "message": "message",
+    "created_at": "created_at",
+    "stage": "stage",
+    "sender_id": "sender_id",
+    "bot_id": "bot_id",
+    "bot_name": "bot_name",
+    "translated_message": "translated_message",
+    "conversation_row_id": "conversation_row_id",
+    "receiver_id": "receiver_id",
+    "updated_at": "updated_at"
+  },
+  "opening_row": {
+    "mode": "auto"
+  },
+  "questionnaire_versions": [
+    {
+      "key": "V1",
+      "effective_from": null
+    }
+  ],
+  "bot_sender_ids": [
+    "1"
+  ],
+  "message_map": {
+    "bot": {
+      "message": "translated_message",
+      "translated_message": "message"
+    },
+    "respondent": {
+      "message": "message",
+      "translated_message": "translated_message"
+    }
+  },
+  "sequence_offset": 1,
+  "completion_map": {
+    "COMPLETED": "COMPLETED",
+    "IN_PROGRESS": "IN_PROGRESS"
+  },
+  "closing_keys": [
+    "THANK_YOU",
+    "THANKYOU",
+    "CLOSING"
+  ],
+  "datetime": {
+    "fallback_timezone": "Asia/Kolkata"
+  },
+  "questions": [
+    {
+      "key": "STATE_IDENTIFICATION",
+      "text": "Which state do you stay in?"
+    }
+  ],
+  "max_csv_upload_bytes": 104857600,
+  "ingestion_schema": {
+    "create": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt",
+        "tags.programId",
+        "tags.leaderCategoryId",
+        "data.source",
+        "data.sessionType",
+        "data.questionnaireVersion",
+        "data.language",
+        "data.completionStatus",
+        "data.submissionDate",
+        "data.messages"
+      ],
+      "optional": [
+        "tags.state",
+        "tags.district",
+        "tags.programName",
+        "tags.leaderCategoryName",
+        "tags.source",
+        "data.botId",
+        "data.botName"
+      ]
+    },
+    "update": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ],
+      "newValuesNoEmpty": true
+    },
+    "delete": {
+      "required": [
+        "submissionId",
+        "submissionType",
+        "sessionId",
+        "tenantCode",
+        "eventType",
+        "eventPublishedAt"
+      ]
+    }
+  },
+  "process_steps": [
+    {
+      "name": "feedback_metadata_extraction"
+    }
+  ]
+}
+$cfg$::jsonb, 'seed', 'Initial format'
+WHERE EXISTS (SELECT 1 FROM config WHERE id = 'bcb9522a-b43a-52eb-88be-842967a6e996'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = 'bcb9522a-b43a-52eb-88be-842967a6e996'::uuid)
+ON CONFLICT (config_id, version) DO NOTHING;
