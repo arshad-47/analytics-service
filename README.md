@@ -352,3 +352,23 @@ index once the data allows it. If you later record a V2 window, run `tools/quest
 relabels the sessions. `migrate` (only the three per-bot defaults and the adapter) stays for databases that already
 have `session_type`.
 
+### Upgrading the feedback rows of `submissions` (persona copy, state and district values)
+
+This release adds `submissions.session_type` (a copy of `feedback_submissions.session_type`, so a dashboard can filter
+state / district by persona) and makes `submissions.state` / `district` carry every extracted value (`Unmapped`,
+`Not answered`, `Prefer not to say` ... instead of NULL), so a state or district filter never changes a count. Startup
+adds the column and its index (nullable, no data change). The rows stored before this release are filled once, **after
+the new code is running** (so no new row is written the old way):
+```bash
+python tools/migrate_submissions_geography.py --tenant-code mitra
+```
+Without `--apply` this is a dry run: the same statements run in a transaction that is rolled back, the first output line
+is `DRY RUN: nothing was written` and the JSON says `"applied": false`; it prints counts only. Check the counts, then run
+the same command with `--apply` (first line `APPLIED: changes committed`). It copies the persona, and sets state and
+district from `feedback_extracted_data` (which extracted field feeds which column is read from the `copy_to_submission` of the
+config version that wrote the rows). Sessions without extracted rows keep NULL until their extraction runs (the JSON
+counts them in `feedback_state_still_null`), story and discussion rows are never touched, and `updated_at` is not
+changed. The old values of every row that changes are kept in `submissions_geography_backup` (the restore statement is in
+the docstring of `app/database/submissions_geography_migration.py`). The run is rolled back by itself when a check
+fails, and a second run changes nothing.
+

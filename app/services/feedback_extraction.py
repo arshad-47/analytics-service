@@ -72,7 +72,6 @@ from app.services.feedback_extraction_constants import (
     PII_TYPES,
     EXCLUSIVE_LABELS,
     MULTI_VALUE_SEPARATOR,
-    NON_GEOGRAPHY_LABELS,
     STATUS_EXTRACTED,
     STATUS_NOT_APPLICABLE,
     UNMAPPED_LABELS,
@@ -359,23 +358,19 @@ def _parse_copy_to_submission(raw: Any, fields: Sequence[FieldSpec]) -> Dict[str
 def submission_geography(config: ExtractionConfig, result: "ExtractionResult") -> Dict[str, Optional[str]]:
     """
     What to write to submissions.state / district for this result: {column: value or None} for every column the config
-    maps (None = clear the column). A value is written only when its field was `extracted` and is a place (not one of the
-    NON_GEOGRAPHY_LABELS nor, for a free_text field, one of its own special answers); a district only when the state is valid too.
+    maps. It is the stored `value` of the field whatever its status: a place, or one of the never-empty labels (`Not
+    answered`, `Unmapped`, `Prefer not to say`, `Outside India`, `N/A` ...), so a dashboard filter on state / district
+    never drops a checked session and its count does not change when every value is selected. The two columns are
+    independent: a district the respondent named stays next to a state that is `Unmapped`. None (clear the column) only
+    when the result has no row for the mapped field, which `complete_result` never allows for a configured field.
     """
     by_name = {f.field_name: f for f in result.fields}
-    specs = {f.name: f for f in config.fields}
     out: Dict[str, Optional[str]] = {}
     for column in SUBMISSION_GEOGRAPHY_COLUMNS:
         if column not in config.submission_columns:
             continue
-        name = config.submission_columns[column]
-        found = by_name.get(name)
-        valid = found is not None and found.status == STATUS_EXTRACTED and found.value is not None \
-            and _norm(found.value) not in _NON_GEOGRAPHY_KEYS \
-            and not (specs[name].kind == KIND_FREE_TEXT and found.value in specs[name].categories)
-        out[column] = found.value if valid else None
-    if "state" in out and out["state"] is None:
-        out["district"] = None       # a district never stays without its state, also one an earlier extraction copied
+        found = by_name.get(config.submission_columns[column])
+        out[column] = None if found is None else found.value
     return out
 
 
@@ -409,7 +404,6 @@ _ENGINE_LABEL_KEYS = frozenset({LABEL_NOT_ANSWERED.casefold(), LABEL_NOT_APPLICA
 # the stored value keeps the configured spelling, so a comparison must not depend on the case.
 _UNMAPPED_KEYS = frozenset(_norm(label) for label in UNMAPPED_LABELS)
 _EXCLUSIVE_KEYS = frozenset(_norm(label) for label in EXCLUSIVE_LABELS)
-_NON_GEOGRAPHY_KEYS = frozenset(_norm(label) for label in NON_GEOGRAPHY_LABELS)
 
 
 def _parse_aliases(raw: Any, categories: Tuple[str, ...], where: str) -> Dict[str, Tuple[str, ...]]:

@@ -1,6 +1,7 @@
 """
-`copy_to_submission` (extraction config): the validated state / district of a session are copied to submissions.state /
-district. Pure tests of the config check and of `submission_geography` (what is written, what is cleared). SYNTHETIC data.
+`copy_to_submission` (extraction config): the extracted state / district of a session are copied to submissions.state /
+district, EVERY value whatever its status (a label such as `Unmapped` or `Not answered` included), so a dashboard filter on
+them never drops a checked session. Pure tests of the config check and of `submission_geography`. SYNTHETIC data.
 """
 import json
 
@@ -46,36 +47,47 @@ def test_a_valid_state_and_district_are_copied():
     assert fx.submission_geography(config, _result()) == {"state": "Karnataka", "district": "Mysuru"}
 
 
-@pytest.mark.parametrize("label", ["Prefer not to say", "Unmapped", "Invalid response", "Outside India", "Others", "Not answered", "N/A"])
-def test_a_special_label_leaves_the_column_null(label):
+LABELS = ["Prefer not to say", "Unmapped", "Invalid response", "Outside India", "Others", "Not answered", "N/A"]
+
+
+@pytest.mark.parametrize("label", LABELS)
+def test_a_special_label_is_copied_as_it_is_not_left_null(label):
     config = _config({"state": "state", "district": "district"})
-    assert fx.submission_geography(config, _result(state=(label, "extracted"))) == {"state": None, "district": None}
-    assert fx.submission_geography(config, _result(district=(label, "extracted"))) == {"state": "Karnataka", "district": None}
+    assert fx.submission_geography(config, _result(state=(label, "extracted"))) == {"state": label, "district": "Mysuru"}
+    assert fx.submission_geography(config, _result(district=(label, "extracted"))) == {"state": "Karnataka", "district": label}
 
 
 @pytest.mark.parametrize("status", ["unmapped", "not_provided", "not_applicable"])
-def test_only_an_extracted_value_is_copied(status):
+def test_the_value_is_copied_whatever_the_status(status):
     config = _config({"state": "state", "district": "district"})
-    assert fx.submission_geography(config, _result(state=("Karnataka", status))) == {"state": None, "district": None}
-    assert fx.submission_geography(config, _result(district=("Mysuru", status))) == {"state": "Karnataka", "district": None}
+    assert fx.submission_geography(config, _result(state=("Not answered", status))) == {"state": "Not answered", "district": "Mysuru"}
+    assert fx.submission_geography(config, _result(district=("Not answered", status))) == {"state": "Karnataka", "district": "Not answered"}
 
 
-def test_a_district_is_never_copied_without_a_valid_state():
+def test_a_district_stays_next_to_an_unmapped_state():
     config = _config({"state": "state", "district": "district"})
-    assert fx.submission_geography(config, _result(state=("Unmapped", "extracted"))) == {"state": None, "district": None}
+    result = _result(state=("Unmapped", "unmapped"), district=("Bangalore Rural", "extracted"))
+    assert fx.submission_geography(config, result) == {"state": "Unmapped", "district": "Bangalore Rural"}
+
+
+def test_every_checked_session_gets_a_value_for_every_mapped_column():
+    config = _config({"state": "state", "district": "district"})
+    for state in ("Karnataka", *LABELS):
+        for district in ("Mysuru", *LABELS):
+            out = fx.submission_geography(config, _result(state=(state, "extracted"), district=(district, "extracted")))
+            assert out == {"state": state, "district": district}      # never None: the filter never drops the row
+
+
+def test_a_field_missing_from_the_result_clears_its_column():
+    config = _config({"state": "state", "district": "district"})
+    only_state = fx.ExtractionResult((fx.FieldResult("state", "Karnataka", "Karnataka", "extracted", 0.9),), False, ())
+    assert fx.submission_geography(config, only_state) == {"state": "Karnataka", "district": None}
 
 
 def test_a_state_derived_from_a_district_is_still_a_state():
     config = _config({"state": "state", "district": "district"})
     result = _result(state=("Uttar Pradesh", "extracted"), district=("Gautam Buddha Nagar", "extracted"))
     assert fx.submission_geography(config, result) == {"state": "Uttar Pradesh", "district": "Gautam Buddha Nagar"}
-
-
-def test_a_special_answer_of_the_district_field_itself_is_never_a_district():
-    config = fx.parse_extraction_config(_raw({"state": "state", "district": "district"}, ()))
-    spec = {f.name: f for f in config.fields}["district"]
-    assert "Outside India" in spec.categories
-    assert fx.submission_geography(config, _result(district=("Outside India", "extracted")))["district"] is None
 
 
 @pytest.mark.parametrize("copy, message", [

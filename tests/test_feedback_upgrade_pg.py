@@ -443,6 +443,12 @@ def test_migrate_legacy_brings_the_old_database_over_and_a_second_run_changes_no
         rows = {r["id"]: r["session_type"] for r in await conn.fetch("SELECT id, session_type FROM config")}
         assert rows == {ids["alpha_mitra"]: "Alpha_Voice", ids["alpha_forms"]: "Alpha_Voice",
                         ids["beta_mitra"]: "Beta_Voice"}
+        # submissions.session_type (a copy) was set in the same run: no stored feedback session disagrees with its original
+        assert await conn.fetchval(
+            "SELECT count(*) FROM submissions s JOIN feedback_submissions fs "
+            "ON fs.submission_id = s.submission_id AND fs.tenant_code = s.tenant_code "
+            "WHERE s.session_type IS DISTINCT FROM fs.session_type") == 0
+        assert await conn.fetchval("SELECT count(*) FROM submissions WHERE session_type IS NOT NULL") == 5
         # new versions: the old one is kept as inactive history, the new one is active and carries the keys
         assert await conn.fetchval("SELECT count(*) FROM config_version") == before_versions + 3
         for name in ("alpha_mitra", "alpha_forms", "beta_mitra"):
