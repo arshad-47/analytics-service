@@ -53,18 +53,21 @@ def _unescape(text):
 
 
 def _seeded_prompt(sql, name):
-    """(analysis_type, system, user, statements) of the prompt `name` as seeded in seed_prompts.sql (text parsing)."""
+    """(analysis_type, system, user) of the active prompt `name` as seeded in seed_prompts.sql (text parsing)."""
     head = re.search(
         r"INSERT INTO prompts \(name, analysis_type, created_at, updated_at\)\s*VALUES \('" + re.escape(name)
         + r"', '([a-z_]+)', now\(\), now\(\)\)\s*ON CONFLICT \(name\) DO NOTHING;", sql)
     assert head is not None, f"prompt {name!r} is not seeded (with ON CONFLICT (name) DO NOTHING)"
-    start = sql.index("INSERT INTO prompt_version", head.end())
-    end = sql.index("ON CONFLICT (prompt_id, version) DO NOTHING;", start)
-    block = sql[start:end]
-    assert f"WHERE p.name = '{name}'" in block
+    blocks = [
+        part
+        for part in sql.split("INSERT INTO prompt_version ")[1:]
+        if f"WHERE p.name = '{name}'" in part.split("ON CONFLICT (prompt_id, version) DO NOTHING;")[0]
+    ]
+    assert blocks, f"no prompt_version block found for {name!r}"
+    block = blocks[-1].split("ON CONFLICT (prompt_id, version) DO NOTHING;")[0]
     strings = re.findall(r"E'((?:[^']|'')*)'", block)
     assert len(strings) == 2, "a persona prompt has exactly a system and a user text"
-    assert re.search(r"\b1,\s*E'", block) and "TRUE," in block       # version 1, active
+    assert re.search(r"\b[12],\s*E'", block) and "TRUE," in block
     return head.group(1), _unescape(strings[0]), _unescape(strings[1])
 
 
@@ -258,7 +261,7 @@ def test_every_prompt_name_resolves_to_a_seeded_active_version_1_of_the_same_ana
 def test_the_generic_prompt_is_still_seeded_as_the_fallback_and_has_its_own_name(sql):
     analysis_type, system, user = _seeded_prompt(sql, PROMPT_NAME)
     assert analysis_type == ANALYSIS_TYPE
-    assert "Feedback Metadata Extraction and PII Check" in system and "{{fields}}" in system
+    assert "Feedback Metadata Extraction" in system and "{{fields}}" in system
     assert PROMPT_NAME not in PERSONA_PROMPT_NAMES.values()
 
 

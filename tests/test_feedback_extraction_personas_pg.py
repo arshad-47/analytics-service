@@ -187,7 +187,7 @@ def test_each_persona_extracts_with_its_own_prompt_and_stores_every_dots_field_a
             await extract_submission(pool, sid, "mitra", llm_function=_with_masking(fake))
             # the seeded config switches the masking call on: it comes first, then the persona's own extraction prompt
             assert len(fake.calls) == 1
-            assert f"Feedback Metadata Extraction and PII Check - {persona}" in fake.calls[0]["prompt"]
+            assert f"Feedback Metadata Extraction - {persona}" in fake.calls[0]["prompt"]
             rows = {r["field_name"]: r for r in await conn.fetch(
                 "SELECT * FROM feedback_extracted_data WHERE submission_id = $1", sid)}
             assert set(rows) == set(config.field_names())
