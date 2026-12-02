@@ -44,11 +44,38 @@
       "leader_category": "Parent",
       "source": "mitra"
     },
+    "1mv_parent_v2": {
+      "name": "1M Voice",
+      "submission_type": "feedback",
+      "session_types": [
+        "Parent_Voice_V2"
+      ],
+      "leader_category": "Parent",
+      "source": "mitra"
+    },
     "1mv_youth": {
       "name": "1M Voice",
       "submission_type": "feedback",
       "session_types": [
         "Youth_Voice"
+      ],
+      "leader_category": "Youth",
+      "source": "mitra"
+    },
+    "1mv_youth_v2": {
+      "name": "1M Voice",
+      "submission_type": "feedback",
+      "session_types": [
+        "Youth_Voice_V2"
+      ],
+      "leader_category": "Youth",
+      "source": "mitra"
+    },
+    "1mv_youth_cupshup": {
+      "name": "1M Voice",
+      "submission_type": "feedback",
+      "session_types": [
+        "Youth_Voice_Cupshup"
       ],
       "leader_category": "Youth",
       "source": "mitra"
@@ -62,11 +89,29 @@
       "leader_category": "General Public",
       "source": "mitra"
     },
+    "1mv_general_v2": {
+      "name": "1M Voice",
+      "submission_type": "feedback",
+      "session_types": [
+        "General_Public_Voice_V2"
+      ],
+      "leader_category": "General Public",
+      "source": "mitra"
+    },
     "1mv_educator": {
       "name": "1M Voice",
       "submission_type": "feedback",
       "session_types": [
         "Educator_Voice"
+      ],
+      "leader_category": "Educator",
+      "source": "mitra"
+    },
+    "1mv_educator_luna": {
+      "name": "1M Voice",
+      "submission_type": "feedback",
+      "session_types": [
+        "Educator_Voice_Luna"
       ],
       "leader_category": "Educator",
       "source": "mitra"

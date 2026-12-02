@@ -135,8 +135,13 @@ async def upload_report(
         source = validate_source(source)
         # The cap is part of the persona's config: resolve it first (once; handle_upload reuses it), so the
         # size check happens before the file is stored and the read stays bounded.
-        feedback_target = await upload_service.load_feedback_target(program_name, leader_category, tenant_code, source)
-        cap = feedback_target["max_csv_upload_bytes"]
+        try:
+            feedback_target = await upload_service.load_feedback_target(program_name, leader_category, tenant_code, source)
+            cap = feedback_target["max_csv_upload_bytes"]
+        except upload_service.AmbiguousFeedbackTarget:
+            # Multiple session_types exist for this program/source; defer resolution until CSV is parsed.
+            feedback_target = None
+            cap = 104857600
     else:
         if tenant_code is None or len(tenant_code) == 0:
             tenant_code = STORY_DISCUSSION_DEFAULT_TENANT_CODE
