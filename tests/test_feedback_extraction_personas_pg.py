@@ -202,7 +202,8 @@ def test_each_persona_extracts_with_its_own_prompt_and_stores_every_dots_field_a
                 assert "annual_household_income" not in rows
                 assert rows["disability_type"]["value"] == "N/A"       # no disability answer: the type does not apply
             prompt_version = await conn.fetchval(
-                "SELECT pv.id FROM prompt_version pv JOIN prompts pr ON pr.id = pv.prompt_id WHERE pr.name = $1",
+                "SELECT pv.id FROM prompt_version pv JOIN prompts pr ON pr.id = pv.prompt_id "
+                "WHERE pr.name = $1 AND pv.is_active = TRUE",
                 PERSONA_PROMPT_NAMES[persona])
             assert {r["prompt_version_id"] for r in rows.values()} == {prompt_version}
     _run(body)
