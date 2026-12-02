@@ -9,6 +9,9 @@ child tables.
 Without --apply it is a DRY RUN: the same statements run inside a transaction
 that is rolled back, and the printed JSON says "applied": false. With --apply
 the transaction is committed ("applied": true).
+
+IMPORTANT: Stop the Kafka consumer and Temporal workers before running with
+--apply so in-flight status updates are not lost during parent-row replacement.
 """
 import argparse
 import asyncio
@@ -16,9 +19,11 @@ import json
 import sys
 from pathlib import Path
 
+import asyncpg
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.database.db import db  # noqa: E402
+from app.config import settings  # noqa: E402
 
 CHILD_TABLES = [
     "discussion_submissions",
@@ -30,6 +35,7 @@ CHILD_TABLES = [
     "submission_metrics",
     "feedback_submissions",
     "feedbacks",
+    "feedback_extracted_data",
     "feedback_extraction",
     "feedback_extractions",
 ]
@@ -151,11 +157,11 @@ async def format_comma_submission_ids(pool, *, tenant_code: str | None = None, a
 
 
 async def _run(args):
-    await db.connect()
+    pool = await asyncpg.create_pool(settings.DATABASE_URL)
     try:
-        return await format_comma_submission_ids(db.pool, tenant_code=args.tenant_code, apply=args.apply)
+        return await format_comma_submission_ids(pool, tenant_code=args.tenant_code, apply=args.apply)
     finally:
-        await db.disconnect()
+        await pool.close()
 
 
 def build_parser() -> argparse.ArgumentParser:

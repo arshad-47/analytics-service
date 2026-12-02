@@ -1210,7 +1210,10 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
                 if not post_csv_to_upload_api(cfg, "feedback", prog, ldr, buf.getvalue(), fn, cfg.target_tenant_code, log, source=src):
                     fb_success = False
                 else:
-                    batch_sub_ids = list({str(r["submission_id"]) for r in chunk_rows if r.get("submission_id")})
+                    batch_sub_ids = list({
+                        str(r["submission_id"]).replace(",", "")
+                        for r in chunk_rows if r.get("submission_id")
+                    })
                     tracker = SubmittedIdTracker(cfg.sent_cache_file)
                     tracker.record_sent_ids(batch_sub_ids, log)
         return fb_success

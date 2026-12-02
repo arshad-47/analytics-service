@@ -892,9 +892,12 @@ async def load_feedback_target(
 
 def _infer_csv_session_type(df: Optional[pd.DataFrame]) -> Optional[str]:
     """Return the unique non-empty session_type in df if present, else None."""
-    if df is None or "session_type" not in df.columns:
+    if df is None:
         return None
-    vals = {str(v).strip() for v in df["session_type"].dropna() if str(v).strip()}
+    col = next((c for c in df.columns if str(c).strip().lower() == "session_type"), None)
+    if col is None:
+        return None
+    vals = {str(v).strip() for v in df[col].dropna() if str(v).strip()}
     return next(iter(vals)) if len(vals) == 1 else None
 
 
@@ -1314,12 +1317,13 @@ async def _process_feedback_inline(
             raise InvalidFeedbackFile(["tenant_code is missing from the upload record"])
         if source is None:
             raise InvalidFeedbackFile(["source is missing from the upload record"])
+        inferred_st = _infer_csv_session_type(df) or record_meta.get("session_type")
         target = await load_feedback_target(
             record.get("program_name"),
             record.get("leader_category"),
             tenant_code,
             source,
-            session_type=_infer_csv_session_type(df),
+            session_type=inferred_st,
         )
     except InvalidFeedbackFile as exc:
         logger.warning("Feedback record %s failed config resolution/file checks: %s", record_id, exc.errors)
@@ -1522,6 +1526,7 @@ async def handle_upload(
             target = await load_feedback_target(
                 program_name, leader_category, tenant_code, source, session_type=_infer_csv_session_type(df)
             )
+            validate_file_bytes(file_bytes, normalized_type, target["max_csv_upload_bytes"])
         else:
             try:
                 df = await asyncio.to_thread(_parse_feedback_file, file_bytes, target["adapter"])
