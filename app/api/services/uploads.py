@@ -1526,6 +1526,7 @@ async def handle_upload(
             target = await load_feedback_target(
                 program_name, leader_category, tenant_code, source, session_type=_infer_csv_session_type(df)
             )
+            from app.api.validators.uploads import validate_file_bytes
             validate_file_bytes(file_bytes, normalized_type, target["max_csv_upload_bytes"])
         else:
             try:
