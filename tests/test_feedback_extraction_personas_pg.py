@@ -88,14 +88,14 @@ def test_seed_writes_one_active_config_and_one_prompt_per_persona_and_every_prom
             assert versions[0]["config"] == extraction_config_v1(persona)
             config = fx.parse_extraction_config(versions[0]["config"])
             resolved = await load_prompt_for_config(conn, config)       # no fallback: the exact name must resolve
-            assert resolved["name"] == PERSONA_PROMPT_NAMES[persona] and resolved["version"] == 1
+            assert resolved["name"] == PERSONA_PROMPT_NAMES[persona] and resolved["version"] == 2
             assert "{{fields}}" in resolved["system_prompt"] and "{{conversation}}" in resolved["user_prompt"]
             assert persona in resolved["system_prompt"].split("\n")[0]
         rows = await conn.fetch("SELECT name, analysis_type FROM prompts WHERE analysis_type = 'feedback_metadata_extraction'")
         assert {r["name"] for r in rows} == {PROMPT_NAME, *PERSONA_PROMPT_NAMES.values()}
         assert await conn.fetchval(
             "SELECT count(*) FROM prompt_version pv JOIN prompts p ON p.id = pv.prompt_id "
-            "WHERE p.analysis_type = 'feedback_metadata_extraction' AND pv.is_active AND pv.version = 1") == 5
+            "WHERE p.analysis_type = 'feedback_metadata_extraction' AND pv.is_active AND pv.version = 2") == 5
     _run(body)
 
 
@@ -114,7 +114,7 @@ def test_reseeding_never_overwrites_an_edited_persona_prompt_or_an_edited_config
         text = await conn.fetchval(
             "SELECT system_prompt FROM prompt_version WHERE prompt_id = (SELECT id FROM prompts WHERE name = $1) AND version = 1", name)
         assert text == "EDITED {{fields}}"
-        assert await conn.fetchval("SELECT count(*) FROM prompt_version WHERE prompt_id = (SELECT id FROM prompts WHERE name = $1)", name) == 1
+        assert await conn.fetchval("SELECT count(*) FROM prompt_version WHERE prompt_id = (SELECT id FROM prompts WHERE name = $1)", name) == 2
         versions = await _versions(conn, "Youth_Voice")
         assert [(v["version"], v["is_active"]) for v in versions] == [(1, False), (2, True)]
         assert versions[1]["config"] == edited

@@ -218,8 +218,9 @@ def test_seed_prompt_is_active_and_reseeding_is_idempotent():
         rows = await conn.fetch(
             "SELECT pv.version, pv.is_active, pv.system_prompt, pv.user_prompt FROM prompt_version pv "
             "JOIN prompts p ON p.id = pv.prompt_id WHERE p.analysis_type = 'feedback_metadata_extraction'")
-        # the generic prompt and the four persona prompts, each one active version 1
-        assert len(rows) == 5 and all(r["is_active"] is True and r["version"] == 1 for r in rows)
+        # the generic prompt and the four persona prompts: v1 (inactive) and v2 (active)
+        active = [r for r in rows if r["is_active"]]
+        assert len(rows) == 10 and len(active) == 5 and all(r["version"] == 2 for r in active)
         assert all("{{conversation}}" in r["user_prompt"] and "{{fields}}" in r["system_prompt"] for r in rows)
     _run(body)
 
@@ -234,7 +235,8 @@ def test_reseeding_never_overwrites_an_edited_extraction_prompt_version():
         await conn.execute(SEED_PROMPTS_FILE.read_text(encoding="utf-8"))
         rows = await conn.fetch(
             "SELECT pv.version, pv.system_prompt, pv.user_prompt FROM prompt_version pv "
-            "JOIN prompts p ON p.id = pv.prompt_id WHERE p.analysis_type = 'feedback_metadata_extraction'")
+            "JOIN prompts p ON p.id = pv.prompt_id "
+            "WHERE p.analysis_type = 'feedback_metadata_extraction' AND pv.version = 1")
         assert [(r["version"], r["system_prompt"], r["user_prompt"]) for r in rows] == [
             (1, "EDITED BY HAND {{fields}}", "EDITED {{conversation}}")] * 5      # generic + four persona prompts
         assert await conn.fetchval(
