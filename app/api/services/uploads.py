@@ -817,6 +817,8 @@ async def load_feedback_target(
     leader_category: str,
     tenant_code: str,
     source: str,
+    *,
+    session_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Resolves what a feedback upload targets, ONCE per upload: the program + persona (by name and tenant) and the
@@ -848,8 +850,11 @@ async def load_feedback_target(
             f"Program {program_name!r} with leader category {leader_category!r} does not exist for tenant {tenant_code!r}."
         )
     try:
+        kwargs: Dict[str, Any] = {"tenant_code": tenant_code}
+        if session_type is not None:
+            kwargs["session_type"] = session_type
         active = await feedback_operations.get_active_feedback_config(
-            resolved["program"]["id"], source, tenant_code=tenant_code
+            resolved["program"]["id"], source, **kwargs
         )
     except AmbiguousFeedbackConfigError:
         logger.warning("Ambiguous feedback upload config for tenant %s, source %s: more than one config matches",
@@ -885,6 +890,14 @@ async def load_feedback_target(
     }
 
 
+def _infer_csv_session_type(df: Optional[pd.DataFrame]) -> Optional[str]:
+    """Return the unique non-empty session_type in df if present, else None."""
+    if df is None or "session_type" not in df.columns:
+        return None
+    vals = {str(v).strip() for v in df["session_type"].dropna() if str(v).strip()}
+    return next(iter(vals)) if len(vals) == 1 else None
+
+
 async def _resolve_feedback_context(
     df: pd.DataFrame,
     program_name: str,
@@ -906,7 +919,9 @@ async def _resolve_feedback_context(
     Never fabricates a program/leader. Raises FeedbackProgramNotFound / InvalidFeedbackFile.
     """
     if target is None:
-        target = await load_feedback_target(program_name, leader_category, tenant_code, source)
+        target = await load_feedback_target(
+            program_name, leader_category, tenant_code, source, session_type=_infer_csv_session_type(df)
+        )
     resolved = target["resolved"]
     active = target["active"]
     adapter = target["adapter"]
@@ -1300,7 +1315,11 @@ async def _process_feedback_inline(
         if source is None:
             raise InvalidFeedbackFile(["source is missing from the upload record"])
         target = await load_feedback_target(
-            record.get("program_name"), record.get("leader_category"), tenant_code, source
+            record.get("program_name"),
+            record.get("leader_category"),
+            tenant_code,
+            source,
+            session_type=_infer_csv_session_type(df),
         )
     except InvalidFeedbackFile as exc:
         logger.warning("Feedback record %s failed config resolution/file checks: %s", record_id, exc.errors)
@@ -1496,11 +1515,18 @@ async def handle_upload(
             raise InvalidFeedbackFile(["source is required for a feedback upload"])
         target = feedback_target
         if target is None:
-            target = await load_feedback_target(program_name, leader_category, tenant_code, source)
-        try:
-            df = await asyncio.to_thread(_parse_feedback_file, file_bytes, target["adapter"])
-        except ValueError as exc:
-            raise InvalidFeedbackFile([f"Failed to parse CSV: {exc}"])
+            try:
+                df = await asyncio.to_thread(_parse_feedback_file, file_bytes, ADAPTER_CONVERSATION_ROWS)
+            except ValueError as exc:
+                raise InvalidFeedbackFile([f"Failed to parse CSV: {exc}"])
+            target = await load_feedback_target(
+                program_name, leader_category, tenant_code, source, session_type=_infer_csv_session_type(df)
+            )
+        else:
+            try:
+                df = await asyncio.to_thread(_parse_feedback_file, file_bytes, target["adapter"])
+            except ValueError as exc:
+                raise InvalidFeedbackFile([f"Failed to parse CSV: {exc}"])
         ctx = await _resolve_feedback_context(
             df, program_name, leader_category, tenant_code, source, check_file=True, target=target,
         )
