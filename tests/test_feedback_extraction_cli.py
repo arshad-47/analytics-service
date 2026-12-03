@@ -301,7 +301,7 @@ def test_show_config_prints_the_active_versions_for_every_persona_or_one(seeded,
     shown = json.loads(out)
     expected = {p["session_type"]: extraction_config_v1(name) for name, p in PERSONAS.items()}
     assert [c["session_type"] for c in shown] == sorted(expected)
-    assert all(c["config_source"] == "any" and c["version"] == 1 for c in shown)
+    assert all(c["config_source"] == "any" and c["version"] == (2 if c["session_type"] == "Parent_Voice" else 1) for c in shown)
     for entry in shown:
         seed = expected[entry["session_type"]]
         # the summary follows the seeded config: its prompt name and every field with kind and flags

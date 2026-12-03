@@ -932,10 +932,6 @@ def build_discussion_csv_row(enriched_row: dict, raw_row: dict) -> dict:
         or to_int(get_nested_param(survey_params, raw_params, "attendees"))
     )
     total_cnt = raw_total if (raw_total is not None and raw_total > 0) else (men_cnt + women_cnt + children_cnt)
-    # If participant count is missing or non-positive, do not fabricate 1 count (avoid injecting false KPIs).
-    # Return None so pipeline orchestrator can skip and log the uncounted discussion row.
-    if total_cnt <= 0:
-        return None
 
     disc_challenges = get_first_non_empty(
         to_list(get_nested_param(survey_params, raw_params, "challenges_faced")),
@@ -955,7 +951,7 @@ def build_discussion_csv_row(enriched_row: dict, raw_row: dict) -> dict:
         "User name": enriched_row["user_name"] or "",
         "User Location": format_location_with_state(enriched_row["location"], enriched_row["state"]),
         "District": enriched_row["district"] or "",
-        "Participant Count": str(total_cnt),
+        "Participant Count": str(total_cnt) if total_cnt > 0 else "",
         "Men": str(men_cnt),
         "Women": str(women_cnt),
         "Children": str(children_cnt),

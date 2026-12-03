@@ -84,9 +84,10 @@ def test_seed_writes_one_active_config_and_one_prompt_per_persona_and_every_prom
     async def body(conn, pool):
         for persona, p in PERSONAS.items():
             versions = await _versions(conn, p["session_type"])
-            assert [(v["version"], v["is_active"]) for v in versions] == [(1, True)]
+            expected_versions = [(1, False), (2, True)] if p["session_type"] == "Parent_Voice" else [(1, True)]
+            assert [(v["version"], v["is_active"]) for v in versions] == expected_versions
             assert versions[0]["config"] == extraction_config_v1(persona)
-            config = fx.parse_extraction_config(versions[0]["config"])
+            config = fx.parse_extraction_config(versions[-1]["config"])
             resolved = await load_prompt_for_config(conn, config)       # no fallback: the exact name must resolve
             assert resolved["name"] == PERSONA_PROMPT_NAMES[persona] and resolved["version"] == 2
             assert "{{fields}}" in resolved["system_prompt"] and "{{conversation}}" in resolved["user_prompt"]

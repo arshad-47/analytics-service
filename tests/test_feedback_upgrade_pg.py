@@ -730,7 +730,7 @@ def test_the_tool_runs_migrate_legacy_end_to_end_with_a_map_file(tool_env, tmp_p
             return {r["created_by"] for r in await conn.fetch("SELECT created_by FROM config_version WHERE version = 2")}
         finally:
             await conn.close()
-    assert asyncio.run(authors()) == {"tool-operator"}
+    assert asyncio.run(authors()) == {"seed", "tool-operator"}
     # a mapping typo is an error line and exit code 1, not a traceback
     assert cli.main(["migrate-legacy", "--tenant-code", TENANT, "--map", "leader:Typo=A_Voice"]) == 1
     assert "matches no program" in capsys.readouterr().err

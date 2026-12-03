@@ -184,12 +184,12 @@ async def _fs(conn, sid):
 def test_seed_writes_one_active_extraction_config_per_persona_and_never_overwrites_edits():
     async def body(conn, pool):
         rows = await conn.fetch(
-            "SELECT c.*, cv.version, cv.is_active, cv.config AS cfg FROM config c JOIN config_version cv ON cv.config_id = c.id "
+            "SELECT c.*, cv.version, cv.is_active, cv.config AS cfg FROM config c JOIN config_version cv ON cv.config_id = c.id AND cv.is_active "
             "WHERE c.config_type = 'feedback_extraction' ORDER BY c.session_type")
         assert [r["session_type"] for r in rows] == [
             "Educator_Voice", "General_Public_Voice", "Parent_Voice", "Youth_Voice"]
         for r in rows:
-            assert r["config_source"] == "any" and r["version"] == 1 and r["is_active"] is True
+            assert r["config_source"] == "any" and r["version"] == (2 if r["session_type"] == "Parent_Voice" else 1) and r["is_active"] is True
             assert r["bot_id"] is None
             persona = {p["session_type"]: n for n, p in PERSONAS.items()}[r["session_type"]]
             assert str(r["id"]) == extraction_config_id(r["session_type"])
