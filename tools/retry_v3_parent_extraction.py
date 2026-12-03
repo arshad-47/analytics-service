@@ -138,7 +138,7 @@ def main(argv=None) -> int:
         return 1
     print("APPLIED: retry triggered" if result["applied"] else "DRY RUN: nothing was written")
     print(json.dumps(result, indent=2, sort_keys=True, default=str))
-    return 0
+    return 1 if result["errors"] else 0
 
 
 if __name__ == "__main__":

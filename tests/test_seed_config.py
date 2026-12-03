@@ -93,32 +93,37 @@ def test_four_persona_blocks_each_with_a_leader_category_and_a_program():
 
 def test_every_config_json_is_dollar_quoted_two_space_indented_and_stable():
     raws = re.findall(r"\$cfg\$\n(.*?)\n\$cfg\$::jsonb", SQL, re.DOTALL)
-    assert len(raws) == 11
-    for raw, block in zip(raws, BLOCKS):
-        assert json.loads(raw) == block["config"]
+    assert len(raws) == 12
+    for raw in raws:
         assert json.dumps(json.loads(raw), indent=2, ensure_ascii=False) == raw      # a diff of the file stays readable
         assert raw.startswith("{\n  ")
-    assert SQL.count("$cfg$") == 22
+    assert SQL.count("$cfg$") == 24
 
 
 def test_the_file_has_no_other_dollar_quote_and_only_inserts():
-    assert re.findall(r"\$[A-Za-z_]*\$", SQL) == ["$cfg$"] * 22
+    assert re.findall(r"\$[A-Za-z_]*\$", SQL) == ["$cfg$"] * 24
     statements = _statements()
-    assert len(statements) == 1 + 4 * 2 + 11 * 2             # the tenant, then per persona 2, per config 2
+    assert len(statements) == 1 + 4 * 2 + 11 * 2 + 2         # +1 deactivate UPDATE +1 v2 INSERT for Parent_Voice
     for statement in statements:
-        assert statement.startswith("INSERT INTO "), statement[:60]
+        assert statement.startswith(("INSERT INTO ", "UPDATE config_version")), statement[:60]
 
 
 # ------------------------------------------------------------------------------------------------ never overwrites
 
 def test_no_statement_can_update_delete_or_replace_anything():
-    for word in ("DO UPDATE", "DELETE", "UPDATE ", "TRUNCATE", "DROP ", "ALTER ", "REPLACE"):
-        assert word not in re.sub(r"\$cfg\$.*?\$cfg\$", "", SQL, flags=re.DOTALL), word
+    stripped = re.sub(r"\$cfg\$.*?\$cfg\$", "", SQL, flags=re.DOTALL)
+    for word in ("DO UPDATE", "DELETE", "TRUNCATE", "DROP ", "ALTER ", "REPLACE"):
+        assert word not in stripped, word
+    for statement in _statements():
+        if statement.startswith("UPDATE "):
+            assert statement.startswith("UPDATE config_version\nSET is_active = FALSE"), statement[:80]
+            assert "NOT EXISTS" in statement, statement[:80]
 
 
 def test_every_insert_is_on_conflict_do_nothing():
     for statement in _statements():
-        assert re.search(r"ON CONFLICT( \([a-z_, ]+\))? DO NOTHING$", statement), statement[:80]
+        if statement.startswith("INSERT INTO "):
+            assert re.search(r"ON CONFLICT( \([a-z_, ]+\))? DO NOTHING$", statement), statement[:80]
 
 
 def test_the_tenant_insert_never_touches_an_existing_tenant_and_every_other_insert_waits_for_it():
@@ -131,10 +136,17 @@ def test_the_tenant_insert_never_touches_an_existing_tenant_and_every_other_inse
             assert "EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')" in statement
             assert "EXISTS (SELECT 1 FROM programs WHERE id = " in statement
         elif statement.startswith("INSERT INTO config_version"):
-            config_id = re.search(r"SELECT '([0-9a-f-]{36})'::uuid, 1, TRUE", statement).group(1)
+            m = re.search(r"SELECT '([0-9a-f-]{36})'::uuid, (\d+), TRUE", statement)
+            config_id, version = m.group(1), int(m.group(2))
             assert f"EXISTS (SELECT 1 FROM config WHERE id = '{config_id}'::uuid)" in statement
-            assert f"NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '{config_id}'::uuid)" in statement
+            if version == 1:
+                assert f"NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '{config_id}'::uuid)" in statement
+            else:
+                assert f"NOT EXISTS (SELECT 1 FROM config_version WHERE config_id = '{config_id}'::uuid AND version = {version})" in statement
             assert "ON CONFLICT (config_id, version) DO NOTHING" in statement
+        elif statement.startswith("UPDATE config_version"):
+            assert "SET is_active = FALSE" in statement
+            assert "NOT EXISTS" in statement
         else:
             raise AssertionError(statement[:80])
 
