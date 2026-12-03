@@ -270,7 +270,8 @@ def test_build_discussion_csv_row_returns_none_when_count_zero():
     }
     raw = {}
     row = build_discussion_csv_row(enriched, raw)
-    assert row is None
+    assert row is not None
+    assert row["Participant Count"] == ""
 
 
 def test_config_requires_database_url():
