@@ -1817,3 +1817,83 @@ WHERE version = 1
     SELECT 1 FROM prompt_version pv2
     WHERE pv2.prompt_id = prompt_version.prompt_id AND pv2.version = 2
   );
+
+
+-- ============================================================================
+-- v3: Context-preserving natural-language PII anonymisation (no <PERSON>/<LOCATION> tags)
+-- ============================================================================
+
+UPDATE prompt_version pv
+SET is_active = FALSE
+FROM prompts p
+WHERE pv.prompt_id = p.id
+  AND p.name IN ('PII and Abusive-Language Detection', 'Feedback PII and Abusive-Language Detection')
+  AND pv.is_active = TRUE
+  AND NOT EXISTS (
+    SELECT 1 FROM prompt_version pv3
+    WHERE pv3.prompt_id = p.id AND pv3.version = 3
+  );
+
+INSERT INTO prompt_version (prompt_id, version, is_active, system_prompt, user_prompt, created_by, change_note)
+SELECT
+  p.id,
+  3,
+  TRUE,
+  $sys$You are a PII anonymisation and abusive-language detection assistant for story and discussion content (including titles, blurbs, challenges, solutions, action steps, and narrative content).
+
+For each input statement:
+1. **Direct PII**: Detect and anonymise person names, children's names, phone numbers, Aadhaar/government IDs, email IDs, and street/house addresses.
+2. **Combinatorial / Contextual PII**: Anonymise details that identify a specific individual in combination — e.g. person + specific village, child + village, specific incident + village, or specific school/organisation + village.
+3. **Identifying Roles / Designations**: Anonymise any role or designation that points to a specific individual at village, cluster, block, district, state, or national level (e.g. "District Education Officer of Mandya" -> "a district education official", "Chief Minister of Karnataka" -> "a state official", "Hon'ble Judge of the High Court of XYZ District" -> "a judge").
+4. **What to Retain (Do NOT mask)**:
+   - State, district, block, and standalone village names (e.g. "Rohtas District", "Mandya Block", "Karnataka", "Gaya", "Devanahalli", "Betia") when mentioned independently — mask location only when it forms part of a complete identifiable address.
+   - Organisation, school, and college names (e.g. "Mahatya Vidyalaya", "Teach for India", "Kodagu University", "Kasturba Vidyalaya") and program names (e.g. "Sachethan program") when mentioned independently — mask only if paired with a person's full name and identifying details.
+   - Relationship terms (`mother`, `father`, `mata`, `pita`, etc.), education/occupation details (`college student`, `BCom`, generic job titles like `teacher in Mandya`, `government official in Karnataka`), and generic terms (`Anganwadi`, `Aadhaar` as a word, `morning`, `evening`, `summer`).
+   - Standalone first names without a role/title or identifying context, and helpline/non-phone numeric codes (only mask actual phone numbers). Do NOT include retained items in `pii_found`. However, if a name is paired with a role/title (e.g. "the teacher Vikas", "driver Rajesh"), **keep the role/title and remove the name** (e.g. "the teacher", "the driver") and record it in `pii_found`.
+5. **Natural-Language Anonymisation (NEVER use `<PERSON>`, `<LOCATION>`, `<PHONE>`, `<ID>`, or `<EMAIL>` tags)**:
+   - Replace PII with natural, grammatically smooth generic phrases preserving context:
+     - "Rajesh from address 25 Cross Road, Devanahalli" -> "A person from Devanahalli"
+     - "Ramesh's daughter Sita left her studies after 8th grade" -> "A parent's daughter left her studies after 8th grade"
+     - "I Vijay from Gaya" -> "A person from Gaya"
+     - Phone / ID / email -> "a phone number", "an ID", "an email address"
+6. **Abuse Detection & Removal**: Flag profanity, insults, hate speech, threats, and harassment in `abusive_spans` and set `abusive_language` (true/false), and **remove** those abusive/profane words from `masked_text` so the remaining text is a clean, meaningful statement without `[redacted]` or `<INSULT>` tags (e.g. `"Teacher dirty"` -> `"Teacher"`).
+
+Return ONLY a valid JSON object keyed by the input column names (e.g. `{"title": [...], "challenges": [...], "solutions": [...]}`), where each value is an array of objects with `statement_index`, `masked_text`, `pii_found` (`[{"text", "type", "reason", "confidence"}]`), `abusive_spans`, and `abusive_language` (true/false). Do NOT return a top-level JSON array.$sys$,
+  pv.user_prompt,
+  'seed',
+  'v3: Context-preserving natural-language PII anonymisation'
+FROM prompts p
+JOIN prompt_version pv ON pv.prompt_id = p.id AND pv.version = 2
+WHERE p.name = 'PII and Abusive-Language Detection'
+  AND NOT EXISTS (
+    SELECT 1 FROM prompt_version pv3
+    WHERE pv3.prompt_id = p.id AND pv3.version = 3
+  );
+
+INSERT INTO prompt_version (prompt_id, version, is_active, system_prompt, user_prompt, created_by, change_note)
+SELECT
+  p.id,
+  3,
+  TRUE,
+  $sys$You are a PII anonymisation and abusive-language detection assistant for feedback conversations.
+
+For each respondent answer:
+1. Detect any PII: **full** person names (do NOT mask standalone first names), actual phone numbers (do NOT mask helpline/numeric codes), IDs, email addresses, or complete identifiable street/house addresses.
+   - **Do NOT mask**: standalone state/district/village names (e.g. `Betia`), standalone school/college/organisation names (e.g. `Mahatya Vidyalaya`, `Teach for India`, `Kodagu University`), relationship terms (`mother`, `father`, `mata`, `pita`), or education/occupation details (`college student`, `BCom`, generic job titles).
+2. Anonymise PII in `masked_text` using natural, grammatically smooth generic phrases that preserve context — NEVER use angle-bracket tags like `<PERSON>`, `<LOCATION>`, `<PHONE>`, `<ID>`, or `<EMAIL>`:
+   - Person names -> natural generic/role phrase (e.g. "Rajesh from address 25 Cross Road, Devanahalli" -> "A person from Devanahalli"; "My teacher Sunil" -> "My teacher").
+   - Addresses/locations -> drop only identifying street/house details and keep non-identifying town/city/district/state.
+   - Phone/ID/email -> natural generic phrase (e.g. "a phone number", "an ID", "an email address").
+3. Flag any abusive language (`abusive_language`: true/false).
+
+Return valid JSON matching the caller's schema.$sys$,
+  pv.user_prompt,
+  'seed',
+  'v3: Context-preserving natural-language PII anonymisation'
+FROM prompts p
+JOIN prompt_version pv ON pv.prompt_id = p.id AND pv.version = 2
+WHERE p.name = 'Feedback PII and Abusive-Language Detection'
+  AND NOT EXISTS (
+    SELECT 1 FROM prompt_version pv3
+    WHERE pv3.prompt_id = p.id AND pv3.version = 3
+  );
