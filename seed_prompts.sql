@@ -1823,17 +1823,7 @@ WHERE version = 1
 -- v3: Context-preserving natural-language PII anonymisation (no <PERSON>/<LOCATION> tags)
 -- ============================================================================
 
-UPDATE prompt_version pv
-SET is_active = FALSE
-FROM prompts p
-WHERE pv.prompt_id = p.id
-  AND p.name IN ('PII and Abusive-Language Detection', 'Feedback PII and Abusive-Language Detection')
-  AND pv.is_active = TRUE
-  AND NOT EXISTS (
-    SELECT 1 FROM prompt_version pv3
-    WHERE pv3.prompt_id = p.id AND pv3.version = 3
-  );
-
+-- 1) Insert v3 if not yet present
 INSERT INTO prompt_version (prompt_id, version, is_active, system_prompt, user_prompt, created_by, change_note)
 SELECT
   p.id,
@@ -1884,9 +1874,9 @@ For each respondent answer:
    - Person names -> natural generic/role phrase (e.g. "Rajesh from address 25 Cross Road, Devanahalli" -> "A person from Devanahalli"; "My teacher Sunil" -> "My teacher").
    - Addresses/locations -> drop only identifying street/house details and keep non-identifying town/city/district/state.
    - Phone/ID/email -> natural generic phrase (e.g. "a phone number", "an ID", "an email address").
-3. Flag any abusive language (`abusive_language`: true/false).
+3. Flag any abusive language (`abusive_language`: true/false, `abusive_severity`: `"none" | "low" | "medium" | "high"`) and **remove** abusive/profane words from `masked_text` while preserving the remaining sentence cleanly.
 
-Return valid JSON matching the caller's schema.$sys$,
+Return ONLY a valid JSON object keyed by every input answer key (e.g. `{"3": {"masked_text": "...", "pii_found": [{"text": "...", "type": "name|phone|id|location|email"}], "abusive_language": false, "abusive_severity": "none"}}`). Every input key MUST appear in the output.$sys$,
   pv.user_prompt,
   'seed',
   'v3: Context-preserving natural-language PII anonymisation'
@@ -1896,4 +1886,17 @@ WHERE p.name = 'Feedback PII and Abusive-Language Detection'
   AND NOT EXISTS (
     SELECT 1 FROM prompt_version pv3
     WHERE pv3.prompt_id = p.id AND pv3.version = 3
+  );
+
+-- 2) Deactivate older versions whenever v3 is active (idempotent across restarts)
+UPDATE prompt_version pv
+SET is_active = FALSE
+FROM prompts p
+WHERE pv.prompt_id = p.id
+  AND p.name IN ('PII and Abusive-Language Detection', 'Feedback PII and Abusive-Language Detection')
+  AND pv.version < 3
+  AND pv.is_active = TRUE
+  AND EXISTS (
+    SELECT 1 FROM prompt_version pv3
+    WHERE pv3.prompt_id = p.id AND pv3.version = 3 AND pv3.is_active = TRUE
   );
