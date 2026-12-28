@@ -8020,7 +8020,7 @@ WHERE config_id = '09e1cd04-4605-54e5-a535-8e21218bb05c'::uuid
     WHERE config_id = '09e1cd04-4605-54e5-a535-8e21218bb05c'::uuid AND version = 4
   );
 
-INSERT INTO config_version (id, config_id, version, is_active, config_json, created_by, change_note, created_at, updated_at)
+INSERT INTO config_version (id, config_id, version, is_active, config, created_by, change_note, created_at, updated_at)
 SELECT
     gen_random_uuid(),
     '09e1cd04-4605-54e5-a535-8e21218bb05c'::uuid,
@@ -8585,7 +8585,7 @@ WHERE config_id = '973cd290-fbe9-5e02-9eba-861804e5f91d'::uuid
     WHERE config_id = '973cd290-fbe9-5e02-9eba-861804e5f91d'::uuid AND version = 5
   );
 
-INSERT INTO config_version (id, config_id, version, is_active, config_json, created_by, change_note, created_at, updated_at)
+INSERT INTO config_version (id, config_id, version, is_active, config, created_by, change_note, created_at, updated_at)
 SELECT
     gen_random_uuid(),
     '973cd290-fbe9-5e02-9eba-861804e5f91d'::uuid,
@@ -8934,7 +8934,7 @@ WHERE config_id = '880879eb-a540-53ea-bb7e-074743fa7d87'::uuid
     WHERE config_id = '880879eb-a540-53ea-bb7e-074743fa7d87'::uuid AND version = 4
   );
 
-INSERT INTO config_version (id, config_id, version, is_active, config_json, created_by, change_note, created_at, updated_at)
+INSERT INTO config_version (id, config_id, version, is_active, config, created_by, change_note, created_at, updated_at)
 SELECT
     gen_random_uuid(),
     '880879eb-a540-53ea-bb7e-074743fa7d87'::uuid,
@@ -9205,7 +9205,7 @@ WHERE config_id = '1e8f69f1-2626-58dc-a0e8-786edcfc58fe'::uuid
     WHERE config_id = '1e8f69f1-2626-58dc-a0e8-786edcfc58fe'::uuid AND version = 4
   );
 
-INSERT INTO config_version (id, config_id, version, is_active, config_json, created_by, change_note, created_at, updated_at)
+INSERT INTO config_version (id, config_id, version, is_active, config, created_by, change_note, created_at, updated_at)
 SELECT
     gen_random_uuid(),
     '1e8f69f1-2626-58dc-a0e8-786edcfc58fe'::uuid,
