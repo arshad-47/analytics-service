@@ -2118,3 +2118,54 @@ WHERE version < 3
     SELECT 1 FROM prompt_version pv3
     WHERE pv3.prompt_id = prompt_version.prompt_id AND pv3.version = 3
   );
+
+
+-- ============================================================================
+-- 1m_bots_termination_detection (Shared prompt for 1MV feedback bots)
+-- ============================================================================
+INSERT INTO prompts (id, name, analysis_type)
+VALUES (
+    gen_random_uuid(),
+    '1m_bots_termination_detection',
+    '1m_bots_termination_detection'
+)
+ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO prompt_version (id, prompt_id, version, system_prompt, user_prompt, is_active, change_note, created_at)
+SELECT
+    gen_random_uuid(),
+    p.id,
+    1,
+    $$# 1MV Termination Detection Prompt
+
+## Overview
+
+You are a termination-detection engine for 1MV education feedback conversations in India.
+Given a conversation for the persona (`session_type`): {session_type}, determine whether the conversation was **terminated early** because a blocker/eligibility condition was not met or the bot exited before collecting any substantive feedback answers.
+
+## Termination Rules
+
+Evaluate these 10 termination rules:
+1. Consent / Concern (Step 1, all personas): Respondent answered NO / refused consent at the initial concern/consent question.
+2. Youth (Youth_Voice): Respondent age < 12.
+3. Youth (Youth_Voice): Respondent age > 25 (redirected to Tum Bolo link).
+4. Youth (Youth_Voice): Respondent age > 150 (invalid age).
+5. General Public (General_Public_Voice): Respondent age < 12.
+6. General Public (General_Public_Voice): Respondent age between 12 and 25 inclusive (redirected to Youth).
+7. General Public (General_Public_Voice): Respondent age > 150 (invalid age).
+8. Parent (Parent_Voice): Respondent relationship is other than Father, Mother, or Guardian.
+9. Educator (Educator_Voice): Session ended at the opening message without continuing.
+10. Early exit / incomplete session (all personas): ALWAYS return detected_termination=true if the conversation ends/closes with a thank-you or closing message immediately after opening, consent, age, or relationship questions without asking or receiving any substantive feedback answers — even if the screening answer looks valid or is a phonetic/variant spelling (for example "Aviwawk" for Guardian, "1/07/2008", or "18+").
+
+## Output Format
+
+Output ONLY a single valid JSON object (no markdown, no commentary):
+{"detected_termination": true | false, "justification": "<short reason naming the triggered rule, or null if false>"}$$,
+    $$Analyse the following {session_type} feedback answers:
+{{text}}$$,
+    TRUE,
+    'Initial 1m_bots_termination_detection prompt',
+    now()
+FROM prompts p
+WHERE p.name = '1m_bots_termination_detection'
+ON CONFLICT (prompt_id, version) DO NOTHING;

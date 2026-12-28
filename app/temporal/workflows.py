@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
     from app.temporal.feedback_extraction_activity import (
         feedback_metadata_extraction_activity,
         feedback_metadata_reextraction_activity,
+        feedback_termination_backfill_activity,
     )
     from app.services.feedback_extraction_constants import extraction_activity_timeout_seconds
     from app.services.feedback_config_validation import FEEDBACK_PROCESS_STEP_NAMES
@@ -232,7 +233,7 @@ class ConfigDrivenProcessingWorkflow:
                     steps_execution[idx]["completed_timestamp"] = workflow.now().isoformat()
                     stages = res.get("stages") if isinstance(res, dict) else None
                     if isinstance(stages, list):
-                        # what each LLM stage of the one activity did (pii_masking, metadata_extraction)
+                        # what each LLM stage of the one activity did (termination_detection, pii_masking, metadata_extraction)
                         steps_execution[idx]["stages"] = stages
                     completed_steps.append(step_name)
                     workflow.logger.info(f"Completed workflow step: '{step_name}' with status: {status_val}")
@@ -244,15 +245,16 @@ class ConfigDrivenProcessingWorkflow:
                     steps_execution[idx]["completed_timestamp"] = workflow.now().isoformat()
                     raise ValueError(unsupported_err)
 
-            # Update status to 'success' with execution details
+            final_status = "terminated" if any(s.get("status") == "terminated" for s in steps_execution) else "success"
+            # Update final status with execution details
             await workflow.execute_activity(
                 update_status_activity,
                 {
                     "submission_id": submission_id,
                     "tenant_code": tenant_code,
-                    "status": "success",
+                    "status": final_status,
                     "process_status": {
-                        "status": "success",
+                        "status": final_status,
                         "steps": steps_execution,
                         "timestamp": workflow.now().isoformat()
                     }
@@ -478,6 +480,25 @@ class FeedbackMetadataReextractionWorkflow:
         effective_llm_timeout = llm_timeout if llm_timeout is not None else settings.LLM_TIMEOUT_SECONDS
         return await workflow.execute_activity(
             feedback_metadata_reextraction_activity,
+            params,
+            start_to_close_timeout=timedelta(seconds=extraction_activity_timeout_seconds(effective_llm_timeout)),
+            retry_policy=RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2), backoff_coefficient=2.0),
+        )
+
+
+@workflow.defn
+class FeedbackTerminationBackfillWorkflow:
+    """
+    One stored feedback session's termination detection run ONLY (migrate-scripts/backfill_termination_detection.py
+    starts one per session, workflow id feedback-termination-backfill-<tenant>-<submission_id>, so every session
+    can be tracked in the Temporal UI). No pii_masking and no metadata_extraction.
+    """
+    @workflow.run
+    async def run(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        llm_timeout = params.get("llm_timeout_seconds")
+        effective_llm_timeout = llm_timeout if llm_timeout is not None else settings.LLM_TIMEOUT_SECONDS
+        return await workflow.execute_activity(
+            feedback_termination_backfill_activity,
             params,
             start_to_close_timeout=timedelta(seconds=extraction_activity_timeout_seconds(effective_llm_timeout)),
             retry_policy=RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=2), backoff_coefficient=2.0),

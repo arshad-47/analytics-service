@@ -13,6 +13,7 @@ from app.services.feedback_constants import (
     ADAPTERS,
     COMPLETION_COMPLETED,
     COMPLETION_STATUSES,
+    COMPLETION_TERMINATED,
     FEEDBACK_REPORT_TYPE,
     MAX_SEQUENCE,
     NATURAL_KEY_ADAPTERS,
@@ -734,7 +735,7 @@ async def _write_feedback_submission(
                 questionnaire_version = EXCLUDED.questionnaire_version,
                 language = COALESCE(EXCLUDED.language, feedback_submissions.language),
                 completion_status = CASE
-                    WHEN feedback_submissions.completion_status = $6 THEN feedback_submissions.completion_status
+                    WHEN feedback_submissions.completion_status IN ($6, $11) THEN feedback_submissions.completion_status
                     ELSE EXCLUDED.completion_status END,
                 meta_data = COALESCE(feedback_submissions.meta_data, '{}'::jsonb) || COALESCE(EXCLUDED.meta_data, '{}'::jsonb),
                 updated_at = now()
@@ -742,7 +743,7 @@ async def _write_feedback_submission(
                OR feedback_submissions.session_type IS DISTINCT FROM EXCLUDED.session_type
                OR feedback_submissions.questionnaire_version IS DISTINCT FROM EXCLUDED.questionnaire_version
                OR COALESCE(EXCLUDED.language, feedback_submissions.language) IS DISTINCT FROM feedback_submissions.language
-               OR (feedback_submissions.completion_status <> $6
+               OR (feedback_submissions.completion_status NOT IN ($6, $11)
                    AND feedback_submissions.completion_status IS DISTINCT FROM EXCLUDED.completion_status)
                OR (COALESCE(feedback_submissions.meta_data, '{}'::jsonb) || COALESCE(EXCLUDED.meta_data, '{}'::jsonb))
                   IS DISTINCT FROM COALESCE(feedback_submissions.meta_data, '{}'::jsonb)
@@ -750,6 +751,7 @@ async def _write_feedback_submission(
             """,
             submission_id, tenant_code, source, language, completion_status, COMPLETION_COMPLETED, source_ref,
             session_type, questionnaire_version, json.dumps(bot_info) if len(bot_info) > 0 else None,
+            COMPLETION_TERMINATED,
         )
         if is_natural_key and (fs_row is None or not fs_row["inserted"]):
             # Natural-key (wide_form) responses are immutable: a payload row that already existed (a concurrent writer

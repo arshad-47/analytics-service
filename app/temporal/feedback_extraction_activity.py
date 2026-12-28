@@ -10,6 +10,7 @@ from app.database.feedback_extraction_operations import (
     LlmCallError,
     StaleExtractionError,
     _safe_error_text,
+    detect_termination_only,
     extract_submission,
     outcome_summary,
 )
@@ -153,6 +154,15 @@ async def feedback_metadata_extraction_activity(params: Dict[str, Any]) -> Dict[
         # The workflow's own exception handler marks the step and the submission failed once this propagates.
         _raise_classified(exc, submission_id)
 
+    if outcome.detected_termination is True:
+        return {
+            "status": "terminated",
+            "detected_termination": True,
+            "termination_justification": outcome.termination_justification,
+            "llm_called": True,
+            "stages": outcome.stages,
+        }
+
     result = outcome.run.result
     return {
         "status": "success",
@@ -196,3 +206,30 @@ async def feedback_metadata_reextraction_activity(params: Dict[str, Any]) -> Dic
     except Exception as exc:
         _raise_classified(exc, submission_id)
     return {"status": "success", "summary": outcome_summary(outcome), "stages": outcome.stages}
+
+
+@activity.defn
+async def feedback_termination_backfill_activity(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Temporal activity of FeedbackTerminationBackfillWorkflow (migrate-scripts/backfill_termination_detection.py):
+    runs ONLY `1m_bots_termination_detection` on one stored feedback session (no pii_masking, no metadata_extraction).
+    """
+    submission_id = params["submission_id"]
+    tenant_code = params["tenant_code"]
+    overrides = {
+        "llm_model": params.get("llm_model"),
+        "max_tokens": params.get("max_tokens"),
+        "llm_timeout_seconds": params.get("llm_timeout_seconds"),
+    }
+    try:
+        return await detect_termination_only(
+            db.pool,
+            submission_id,
+            tenant_code,
+            llm_overrides=overrides,
+            write=not bool(params.get("dry_run")),
+            activity_budget_seconds=_activity_budget_seconds(),
+            on_stage=_report_stages,
+        )
+    except Exception as exc:
+        _raise_classified(exc, submission_id)

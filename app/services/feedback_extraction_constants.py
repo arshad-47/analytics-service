@@ -17,6 +17,9 @@ ANALYSIS_TYPE = STEP_NAME
 # Prompt analysis_type and llm_logs.analysis_type of the optional model-based masking call that runs before the
 # extraction call (`pii.masking_prompt_name` of the extraction config; app/services/feedback_pii_masking.py).
 PII_MASKING_ANALYSIS_TYPE = "feedback_pii_and_abusive_language_detection"
+# Prompt analysis_type and llm_logs.analysis_type of the termination-detection call (`termination_detection` block of
+# the extraction config; app/services/feedback_termination.py).
+TERMINATION_DETECTION_ANALYSIS_TYPE = "1m_bots_termination_detection"
 # What the EXTRACTION call reads (config `pii.extraction_text`): the ORIGINAL conversation (so the extracted words, raw_value
 # included, are the respondent's own and can be analysed first), or the masked one (the model-masked copy, the way the
 # step worked before). The masked copy is built either way: it is what may be shared with DOTS or a dashboard.
@@ -26,6 +29,7 @@ EXTRACTION_TEXTS = (EXTRACTION_TEXT_ORIGINAL, EXTRACTION_TEXT_MASKED)
 
 # The stages of the ONE Temporal activity of the step, in the order they run (reported in the activity's result, in its
 # heartbeat details and in submissions.process_status; the masking stage exists only when the config switches it on).
+STAGE_TERMINATION_DETECTION = "termination_detection"
 STAGE_PII_MASKING = "pii_masking"
 STAGE_METADATA_EXTRACTION = "metadata_extraction"
 

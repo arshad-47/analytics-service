@@ -548,7 +548,7 @@ CREATE TABLE feedback_submissions (
     session_type      TEXT NOT NULL, -- persona key of the export (Youth_Voice, ...); the filter for queries, never the bot id. NOT NULL on a database created with this schema; on an older database the column is added nullable and stays NULL for stored sessions until `python tools/feedback_config.py migrate-legacy` backfills it (see the section below)
     questionnaire_version TEXT NOT NULL, -- 'V1' | 'V2' ...: stamped at ingest from the config's dated windows. NOT NULL on a new database; NULL on an older one until `migrate-legacy` (same note as session_type)
     language          TEXT,
-    completion_status TEXT NOT NULL CHECK (completion_status IN ('COMPLETED', 'IN_PROGRESS')),
+    completion_status TEXT NOT NULL CHECK (completion_status IN ('COMPLETED', 'IN_PROGRESS', 'TERMINATED')),
     source_ref        TEXT, -- natural key of the response; set for google_forms, NULL for mitra
     meta_data         JSONB, -- Mitra: {"bot_id": ..., "bot_name": ...}, informational only; the metadata extraction adds an "extraction" object
     pii_detected      BOOLEAN, -- whole-conversation PII flag from the feedback_metadata_extraction step: NULL = not checked yet, TRUE / FALSE = checked
@@ -560,6 +560,12 @@ CREATE TABLE feedback_submissions (
     UNIQUE (submission_id, tenant_code),
     UNIQUE (tenant_code, source_ref) -- NULLs are allowed; guarantees a Google Forms response is stored once
 );
+
+-- Allow 'TERMINATED' on existing databases created before termination detection was added
+ALTER TABLE feedback_submissions DROP CONSTRAINT IF EXISTS feedback_submissions_completion_status_check;
+ALTER TABLE feedback_submissions
+    ADD CONSTRAINT feedback_submissions_completion_status_check
+    CHECK (completion_status IN ('COMPLETED', 'IN_PROGRESS', 'TERMINATED'));
 
 CREATE TABLE feedbacks (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
