@@ -154,7 +154,7 @@ async def feedback_metadata_extraction_activity(params: Dict[str, Any]) -> Dict[
         # The workflow's own exception handler marks the step and the submission failed once this propagates.
         _raise_classified(exc, submission_id)
 
-    if outcome.detected_termination is True:
+    if getattr(outcome, "detected_termination", False) is True:
         return {
             "status": "terminated",
             "detected_termination": True,

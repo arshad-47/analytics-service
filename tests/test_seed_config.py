@@ -107,7 +107,7 @@ def test_the_file_has_no_other_dollar_quote_and_only_inserts():
     statements = _statements()
     # +1 deactivate UPDATE +1 v2 INSERT for Parent_Voice, +4 UPDATE +4 INSERT for the category-update extraction versions,
     # the same for the district-list versions, state list (2) and district list (2)
-    assert len(statements) == 1 + 4 * 2 + 11 * 2 + 2 + 4 * 2 + 4 * 2 + 2 * 2
+    assert len(statements) == 1 + 4 * 2 + 11 * 2 + 2 + 4 * 2 + 4 * 2 + 2 * 2 + 4 * 2
     for statement in statements:
         assert statement.startswith(("INSERT INTO ", "UPDATE config_version")), statement[:60]
 
@@ -140,7 +140,7 @@ def test_the_tenant_insert_never_touches_an_existing_tenant_and_every_other_inse
             assert "EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')" in statement
             assert "EXISTS (SELECT 1 FROM programs WHERE id = " in statement or "_list', NULL, 'mitra'" in statement
         elif statement.startswith("INSERT INTO config_version"):
-            m = re.search(r"SELECT '([0-9a-f-]{36})'::uuid, (\d+), TRUE", statement)
+            m = re.search(r"SELECT(?:\s+gen_random_uuid\(\),)?\s+'([0-9a-f-]{36})'::uuid,\s+(\d+),\s+TRUE", statement)
             config_id, version = m.group(1), int(m.group(2))
             assert f"EXISTS (SELECT 1 FROM config WHERE id = '{config_id}'::uuid)" in statement
             if version == 1:

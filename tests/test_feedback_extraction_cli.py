@@ -301,7 +301,7 @@ def test_show_config_prints_the_active_versions_for_every_persona_or_one(seeded,
     shown = json.loads(out)
     expected = {p["session_type"]: with_place_lists(extraction_config_v1(name)) for name, p in PERSONAS.items()}
     assert [c["session_type"] for c in shown] == sorted(expected)
-    assert all(c["config_source"] == "any" and c["version"] == (4 if c["session_type"] == "Parent_Voice" else 3) for c in shown)   # the district-list versions (after the category updates)
+    assert all(c["config_source"] == "any" and c["version"] == (5 if c["session_type"] == "Parent_Voice" else 4) for c in shown)   # termination-detection versions (after district-list and category updates)
     for entry in shown:
         seed = expected[entry["session_type"]]
         # the summary follows the active config it prints: its prompt name and every field with kind and flags

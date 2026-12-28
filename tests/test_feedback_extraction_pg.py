@@ -189,7 +189,7 @@ def test_seed_writes_one_active_extraction_config_per_persona_and_never_overwrit
         assert [r["session_type"] for r in rows] == [
             "Educator_Voice", "General_Public_Voice", "Parent_Voice", "Youth_Voice"]
         for r in rows:
-            assert r["config_source"] == "any" and r["version"] == (4 if r["session_type"] == "Parent_Voice" else 3) and r["is_active"] is True
+            assert r["config_source"] == "any" and r["version"] == (5 if r["session_type"] == "Parent_Voice" else 4) and r["is_active"] is True
             assert r["bot_id"] is None
             persona = {p["session_type"]: n for n, p in PERSONAS.items()}[r["session_type"]]
             assert str(r["id"]) == extraction_config_id(r["session_type"])
@@ -207,7 +207,7 @@ def test_seed_writes_one_active_extraction_config_per_persona_and_never_overwrit
             config_id, json.dumps(edited))
         await seed_config(conn)
         versions = await conn.fetch("SELECT version, is_active FROM config_version WHERE config_id = $1::uuid ORDER BY version", config_id)
-        assert [(v["version"], v["is_active"]) for v in versions] == [(1, False), (2, False), (3, False), (4, True)]
+        assert [(v["version"], v["is_active"]) for v in versions] == [(1, False), (2, False), (3, False), (4, False), (5, True)]
         assert await conn.fetchval("SELECT count(*) FROM config WHERE config_type = 'feedback_extraction'") == SEED_EXTRACTION_CONFIG_COUNT
     _run(body, legacy=False)
 

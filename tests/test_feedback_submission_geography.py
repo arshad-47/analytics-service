@@ -110,7 +110,7 @@ def test_the_seeded_extraction_configs_all_copy_state_and_district():
     text = (Path(__file__).resolve().parent.parent / "seed_config.sql").read_text(encoding="utf-8")
     blocks = re.findall(r"\$cfg\$\n(.*?)\n\$cfg\$::jsonb", text, re.DOTALL)
     extraction = [json.loads(b) for b in blocks if '"fields"' in b and '"session_type"' in b]
-    assert len(extraction) == 13     # 4 version-1 configs, Parent v2, the 4 category-update versions, the 4 district-list versions
+    assert len(extraction) == 17     # 4 version-1 configs, Parent v2, the 4 category-update versions, the 4 district-list versions, 4 termination-detection versions
     for raw in extraction:
         assert raw["copy_to_submission"] == {"state": "state", "district": "district"}
         assert fx.parse_extraction_config(raw, place_lists()).submission_columns == {"state": "state", "district": "district"}

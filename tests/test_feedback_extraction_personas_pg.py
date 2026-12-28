@@ -84,9 +84,9 @@ def test_seed_writes_one_active_config_and_one_prompt_per_persona_and_every_prom
     async def body(conn, pool):
         for persona, p in PERSONAS.items():
             versions = await _versions(conn, p["session_type"])
-            # every extraction config got a category-update version, then a district-list version
-            expected_versions = ([(1, False), (2, False), (3, False), (4, True)] if p["session_type"] == "Parent_Voice"
-                                 else [(1, False), (2, False), (3, True)])
+            # every extraction config got a category-update version, a district-list version, then a termination-detection version
+            expected_versions = ([(1, False), (2, False), (3, False), (4, False), (5, True)] if p["session_type"] == "Parent_Voice"
+                                 else [(1, False), (2, False), (3, False), (4, True)])
             assert [(v["version"], v["is_active"]) for v in versions] == expected_versions
             assert versions[0]["config"] == extraction_config_v1(persona)
             config = fx.parse_extraction_config(versions[-1]["config"], place_lists())
@@ -122,8 +122,8 @@ def test_reseeding_never_overwrites_an_edited_persona_prompt_or_an_edited_config
         assert text == "EDITED {{fields}}"
         assert await conn.fetchval("SELECT count(*) FROM prompt_version WHERE prompt_id = (SELECT id FROM prompts WHERE name = $1)", name) == 3
         versions = await _versions(conn, "Youth_Voice")
-        assert [(v["version"], v["is_active"]) for v in versions] == [(1, False), (2, False), (3, False), (4, True)]
-        assert versions[3]["config"] == edited
+        assert [(v["version"], v["is_active"]) for v in versions] == [(1, False), (2, False), (3, False), (4, False), (5, True)]
+        assert versions[4]["config"] == edited
         # the other personas' prompts are untouched by the edit
         assert await conn.fetchval(
             "SELECT count(*) FROM prompt_version WHERE system_prompt LIKE 'EDITED%'") == 1
