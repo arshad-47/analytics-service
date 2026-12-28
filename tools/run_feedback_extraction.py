@@ -116,6 +116,10 @@ def _add_usage(agg: Dict[str, Any], usage: Any) -> None:
 def _add_outcome(agg: Dict[str, Any], outcome, top: int, values: Dict[str, Counter]) -> None:
     subs = agg["submissions"]
     subs["processed"] += 1
+    if outcome.run is None:
+        if getattr(outcome, "detected_termination", False) is True:
+            subs["terminated"] = subs.get("terminated", 0) + 1
+        return
     if outcome.run.llm_called:
         subs["llm_calls"] += 1
         prompt_tokens, completion_tokens, _ = split_llm_usage(outcome.run.usage)

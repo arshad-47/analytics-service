@@ -561,11 +561,21 @@ CREATE TABLE feedback_submissions (
     UNIQUE (tenant_code, source_ref) -- NULLs are allowed; guarantees a Google Forms response is stored once
 );
 
--- Allow 'TERMINATED' on existing databases created before termination detection was added
-ALTER TABLE feedback_submissions DROP CONSTRAINT IF EXISTS feedback_submissions_completion_status_check;
-ALTER TABLE feedback_submissions
-    ADD CONSTRAINT feedback_submissions_completion_status_check
-    CHECK (completion_status IN ('COMPLETED', 'IN_PROGRESS', 'TERMINATED'));
+-- Allow 'TERMINATED' on existing databases created before termination detection was added (skip lock/scan when already present)
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'feedback_submissions_completion_status_check'
+          AND conrelid = 'feedback_submissions'::regclass
+          AND pg_get_constraintdef(oid) NOT LIKE '%TERMINATED%'
+    ) THEN
+        ALTER TABLE feedback_submissions DROP CONSTRAINT feedback_submissions_completion_status_check;
+        ALTER TABLE feedback_submissions
+            ADD CONSTRAINT feedback_submissions_completion_status_check
+            CHECK (completion_status IN ('COMPLETED', 'IN_PROGRESS', 'TERMINATED'));
+    END IF;
+END $$;
 
 CREATE TABLE feedbacks (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),

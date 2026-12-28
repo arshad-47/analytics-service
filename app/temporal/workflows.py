@@ -314,7 +314,7 @@ class ConfigDrivenProcessingWorkflow:
 
         return {
             "submission_id": submission_id,
-            "status": "success",
+            "status": final_status,
             "steps": steps_execution
         }
 

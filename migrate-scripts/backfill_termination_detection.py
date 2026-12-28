@@ -27,6 +27,8 @@ from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from temporalio.common import WorkflowIDReusePolicy
+
 from app.config import settings  # noqa: E402
 from app.database.db import db  # noqa: E402
 from app.temporal.client import get_temporal_client  # noqa: E402
@@ -160,6 +162,7 @@ async def run_termination_backfill(args: argparse.Namespace) -> int:
                     payload,
                     id=wf_id,
                     task_queue=settings.TEMPORAL_QUEUE,
+                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
                 )
                 summary["dispatched"] += 1
             except Exception as exc:  # noqa: BLE001

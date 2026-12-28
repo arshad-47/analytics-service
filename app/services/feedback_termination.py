@@ -40,11 +40,11 @@ def render_termination_prompt(
     conversation: Conversation,
 ) -> str:
     """Renders the termination detection prompt using `{session_type}` and full `conversation.text` (including closing bot turns)."""
-    system = system_template.replace("{session_type}", session_type).replace("{{session_type}}", session_type)
+    system = system_template.replace("{{session_type}}", session_type).replace("{session_type}", session_type)
     user = (
         user_template
-        .replace("{session_type}", session_type)
         .replace("{{session_type}}", session_type)
+        .replace("{session_type}", session_type)
         .replace("{{text}}", conversation.text)
     )
     return f"{system}\n\n{user}"
@@ -89,8 +89,8 @@ def append_termination_to_masking_system_prompt(
     """
     td_rules = (
         termination_system_template
-        .replace("{session_type}", session_type)
         .replace("{{session_type}}", session_type)
+        .replace("{session_type}", session_type)
     )
     addon = (
         "\n\n"
@@ -114,8 +114,16 @@ def extract_termination_from_combined_response(text: Any) -> Tuple[Any, Optional
     """
     if not isinstance(text, str) or not text.strip():
         return text, None, None
+    def reject_duplicate_keys(pairs: list[Tuple[str, Any]]) -> Dict[str, Any]:
+        obj: Dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"duplicate key: {key}")
+            obj[key] = value
+        return obj
+
     try:
-        parsed = json.loads(strip_markdown_fences(text))
+        parsed = json.loads(strip_markdown_fences(text), object_pairs_hook=reject_duplicate_keys)
     except (ValueError, RecursionError):
         return text, None, None
     if not isinstance(parsed, dict):

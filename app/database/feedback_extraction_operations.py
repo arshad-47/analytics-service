@@ -1046,16 +1046,6 @@ async def save_termination_detection_result(
         if detected_termination:
             await conn.execute(
                 """
-                UPDATE feedback_submissions
-                SET completion_status = $3,
-                    meta_data = COALESCE(meta_data, '{}'::jsonb) || $4::jsonb,
-                    updated_at = now()
-                WHERE submission_id = $1 AND tenant_code = $2
-                """,
-                submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch),
-            )
-            await conn.execute(
-                """
                 UPDATE submissions
                 SET status = 'terminated',
                     process_status = jsonb_set(
@@ -1079,16 +1069,17 @@ async def save_termination_detection_result(
                 """,
                 submission_id, tenant_code, json.dumps(step_entry), now_iso,
             )
-        else:
             await conn.execute(
                 """
                 UPDATE feedback_submissions
-                SET meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                SET completion_status = $3,
+                    meta_data = COALESCE(meta_data, '{}'::jsonb) || $4::jsonb,
                     updated_at = now()
                 WHERE submission_id = $1 AND tenant_code = $2
                 """,
-                submission_id, tenant_code, json.dumps(meta_patch),
+                submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch),
             )
+        else:
             await conn.execute(
                 """
                 UPDATE submissions
@@ -1107,6 +1098,15 @@ async def save_termination_detection_result(
                 WHERE submission_id = $1 AND tenant_code = $2
                 """,
                 submission_id, tenant_code, json.dumps(step_entry), now_iso,
+            )
+            await conn.execute(
+                """
+                UPDATE feedback_submissions
+                SET meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                    updated_at = now()
+                WHERE submission_id = $1 AND tenant_code = $2
+                """,
+                submission_id, tenant_code, json.dumps(meta_patch),
             )
         if llm_log is not None:
             await insert_llm_log(
@@ -1159,6 +1159,21 @@ async def detect_termination_only(
 
     conversation = build_conversation(inputs["rows"], ())
     if conversation.respondent_answers == 0:
+        if inputs["session_type"] == "Educator_Voice" and conversation.turns:
+            reason = "Rule 9: Educator session ended at the opening message without continuing."
+            tracker.update(STAGE_TERMINATION_DETECTION, "success")
+            if write:
+                async with pool.acquire() as conn:
+                    await save_termination_detection_result(
+                        conn, submission_id, tenant_code, True, reason, llm_log=None, stages=tracker.stages
+                    )
+            return {
+                "status": "terminated",
+                "submission_id": submission_id,
+                "detected_termination": True,
+                "termination_justification": reason,
+                "stages": tracker.stages,
+            }
         tracker.update(STAGE_TERMINATION_DETECTION, "skipped", reason="no_respondent_answers")
         if write:
             async with pool.acquire() as conn:

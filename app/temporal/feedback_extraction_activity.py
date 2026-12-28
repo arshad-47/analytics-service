@@ -158,7 +158,6 @@ async def feedback_metadata_extraction_activity(params: Dict[str, Any]) -> Dict[
         return {
             "status": "terminated",
             "detected_termination": True,
-            "termination_justification": outcome.termination_justification,
             "llm_called": True,
             "stages": outcome.stages,
         }
