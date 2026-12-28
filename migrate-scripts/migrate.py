@@ -1243,6 +1243,7 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
     feedback_sessions_map: dict[tuple[str, str, str], dict[str, list[dict]]] = {}
     # plain submission ids of the refreshed sessions prod returned rows for (logging only)
     refresh_fetched: set[str] = set()
+    refresh_unclassifiable: set[str] = set()
     total_feedback_rows = 0
     if delta_fb_ids:
         fb_sql_path = BASE_DIR / "feedback.sql"
@@ -1266,6 +1267,11 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
             for row in fb_rows:
                 sub_type, prog_name, leader_cat, src = classify_by_config(row, cfg)
                 if sub_type != "feedback":
+                    if sub_type is None:
+                        skipped_classification += 1
+                        plain_sid = _plain_id(row.get("submission_id"))
+                        if plain_sid in refresh_fb:
+                            refresh_unclassifiable.add(plain_sid)
                     continue
                 src_val = src or "mitra"
                 row_st = str(row.get("session_type") or "")
@@ -1283,9 +1289,10 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
 
     if dry_run:
         if feedback_candidates:
+            no_rows = len(refresh_fb) - len(refresh_fetched) - len(refresh_unclassifiable)
             log.info("[DRY-RUN] would refresh %d sessions (IN_PROGRESS → COMPLETED): re-sent as in-place updates "
-                     "(%d of them returned no rows from prod and would be left as they are).",
-                     len(refresh_fetched), len(refresh_fb) - len(refresh_fetched))
+                     "(%d returned no rows from prod, %d skipped due to missing/unmapped programs_config.json).",
+                     len(refresh_fetched), no_rows, len(refresh_unclassifiable))
         log.info("[DRY-RUN] Sample Story row: %s", story_rows[0][2] if story_rows else "None")
         log.info("[DRY-RUN] Sample Discussion row: %s", discussion_rows[0][2] if discussion_rows else "None")
         if feedback_sessions_map:
