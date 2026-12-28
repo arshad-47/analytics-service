@@ -269,10 +269,10 @@ class Config:
             except Exception as exc:
                 raise RuntimeError(f"Could not load programs configuration from {self.programs_config_path}") from exc
 
-        # Program defaults: prioritize programs_config.json "defaults", fallback to env or standard values
+        # Program defaults: read only from programs_config.json "defaults" (never fabricate hardcoded names)
         cfg_defaults = self.programs_config.get("defaults", {})
-        self.default_program_name = cfg_defaults.get("program_name") or e.get("DEFAULT_PROGRAM_NAME", "Shiksha Chaupals")
-        self.default_leader_category_name = cfg_defaults.get("leader_category") or e.get("DEFAULT_LEADER_CATEGORY_NAME", "Women leader (WL)")
+        self.default_program_name = cfg_defaults.get("program_name") or None
+        self.default_leader_category_name = cfg_defaults.get("leader_category") or None
 
         # Collect configured session types across programs (partitioned by submission_type)
         configured_st = []
@@ -819,8 +819,8 @@ def fetch_candidate_feedback_ids(source: Any, cfg: Config) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- transformation & classification
-def classify_by_config(row: dict, cfg: Config) -> tuple[Optional[str], str, str, Optional[str]]:
-    """Returns (submission_type, program_name, leader_category, source) using programs_config.json session_types or fallbacks."""
+def classify_by_config(row: dict, cfg: Config) -> tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
+    """Returns (submission_type, program_name, leader_category, source) strictly from programs_config.json."""
     session_type = row.get("session_type")
 
     # 1. Match against configured programs by session_type
@@ -829,15 +829,30 @@ def classify_by_config(row: dict, cfg: Config) -> tuple[Optional[str], str, str,
         sub_type = p_conf.get("submission_type")
         s_types = p_conf.get("session_types", [])
         if session_type and session_type in s_types:
-            return sub_type, p_conf.get("name", cfg.default_program_name), p_conf.get("leader_category", cfg.default_leader_category_name), p_conf.get("source")
+            prog_name = p_conf.get("name") or cfg.default_program_name
+            leader_cat = p_conf.get("leader_category") or cfg.default_leader_category_name
+            if not prog_name or not leader_cat:
+                logging.getLogger("migration").warning(
+                    "Skipping session_type=%r (submission_id=%s): missing program_name or leader_category in programs_config.json",
+                    session_type, row.get("submission_id"),
+                )
+                return None, None, None, None
+            return sub_type, prog_name, leader_cat, p_conf.get("source")
 
-    # 2. Fall back to standard discussion session types
+    # 2. Only fall back to configured defaults from programs_config.json (never fabricate)
+    if not cfg.default_program_name or not cfg.default_leader_category_name:
+        logging.getLogger("migration").warning(
+            "Skipping unmapped session_type=%r (submission_id=%s): no defaults configured in programs_config.json",
+            session_type, row.get("submission_id"),
+        )
+        return None, None, None, None
+
     if session_type in cfg.discussion_types:
         return "discussion", cfg.default_program_name, cfg.default_leader_category_name, None
 
     if cfg.unknown_policy == "story":
         return "story", cfg.default_program_name, cfg.default_leader_category_name, None
-    return None, cfg.default_program_name, cfg.default_leader_category_name, None
+    return None, None, None, None
 
 
 def clean_image_urls(urls: Optional[list]) -> list[str]:
