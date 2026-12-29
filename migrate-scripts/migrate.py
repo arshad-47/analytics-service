@@ -1187,6 +1187,7 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
     story_rows = []
     discussion_rows = []
     sent_tuples = []
+    skipped_classification = 0
 
     if delta_ids:
         sql_path = BASE_DIR / "submission.sql"
@@ -1195,7 +1196,6 @@ def run_pipeline(cfg: Config, source: Any, geo: GeoMapping, org_resolver: Organi
         # Process in chunks of batch_size
         chunk_size = cfg.batch_size
         total_raw_rows = 0
-        skipped_classification = 0
         for i in range(0, len(delta_ids), chunk_size):
             chunk = delta_ids[i:i + chunk_size]
             params = {
