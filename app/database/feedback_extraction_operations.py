@@ -860,9 +860,11 @@ async def extract_submission(
             else:
                 calls[purpose]["usage"] = usage if isinstance(usage, dict) else {}
                 if purpose == "masking" and combined_td_active:
-                    cleaned_answer, detected, justification = extract_termination_from_combined_response(answer)
+                    cleaned_answer, detected, reason = extract_termination_from_combined_response(
+                        answer, session_type=inputs["session_type"]
+                    )
                     td_state["detected"] = detected
-                    td_state["justification"] = justification
+                    td_state["justification"] = reason
                     td_state["usage"] = usage if isinstance(usage, dict) else {}
                     if detected is True:
                         raise TerminationDetectedStop()
@@ -1031,7 +1033,7 @@ async def save_termination_detection_result(
     now_iso = datetime.now(timezone.utc).isoformat()
     meta_patch = {
         "detected_termination": bool(detected_termination),
-        "termination_justification": justification,
+        "termination_reason": justification if detected_termination else None,
         "termination_checked_at": now_iso,
     }
     step_status = "terminated" if detected_termination else "success"
@@ -1160,7 +1162,7 @@ async def detect_termination_only(
     conversation = build_conversation(inputs["rows"], ())
     if conversation.respondent_answers == 0:
         if inputs["session_type"] == "Educator_Voice" and conversation.turns:
-            reason = "Rule 9: Educator session ended at the opening message without continuing."
+            reason = "NO_CONSENT"
             tracker.update(STAGE_TERMINATION_DETECTION, "success")
             if write:
                 async with pool.acquire() as conn:
@@ -1171,25 +1173,29 @@ async def detect_termination_only(
                 "status": "terminated",
                 "submission_id": submission_id,
                 "detected_termination": True,
-                "termination_justification": reason,
+                "termination_reason": reason,
                 "stages": tracker.stages,
             }
         tracker.update(STAGE_TERMINATION_DETECTION, "skipped", reason="no_respondent_answers")
         if write:
             async with pool.acquire() as conn:
                 await save_termination_detection_result(
-                    conn, submission_id, tenant_code, False, "No respondent answers", llm_log=None, stages=tracker.stages
+                    conn, submission_id, tenant_code, False, None, llm_log=None, stages=tracker.stages
                 )
         return {
             "status": "success",
             "submission_id": submission_id,
             "detected_termination": False,
-            "termination_justification": "No respondent answers",
+            "termination_reason": None,
             "stages": tracker.stages,
         }
 
+    first_row = inputs["rows"][0] if inputs["rows"] else {}
+    raw_dt = first_row.get("message_at") or first_row.get("created_at")
+    session_date = raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] if raw_dt else None)
     prompt_text = render_termination_prompt(
-        td_prompt["system_prompt"], td_prompt["user_prompt"], inputs["session_type"], conversation
+        td_prompt["system_prompt"], td_prompt["user_prompt"], inputs["session_type"], conversation,
+        session_date=session_date,
     )
     tracker.update(STAGE_TERMINATION_DETECTION, "running")
     try:
@@ -1209,7 +1215,7 @@ async def detect_termination_only(
         raise failure
 
     try:
-        detected, justification = parse_termination_response(answer)
+        detected, reason = parse_termination_response(answer, session_type=inputs["session_type"])
     except ExtractionOutputError as exc:
         tracker.update(STAGE_TERMINATION_DETECTION, "failed", reason="invalid_output")
         exc.stages = tracker.stages
@@ -1234,12 +1240,12 @@ async def detect_termination_only(
         }
         async with pool.acquire() as conn:
             await save_termination_detection_result(
-                conn, submission_id, tenant_code, detected, justification, llm_log=td_log, stages=tracker.stages
+                conn, submission_id, tenant_code, detected, reason, llm_log=td_log, stages=tracker.stages
             )
     return {
         "status": "terminated" if detected else "success",
         "submission_id": submission_id,
         "detected_termination": detected,
-        "termination_justification": justification,
+        "termination_reason": reason,
         "stages": tracker.stages,
     }

@@ -147,7 +147,7 @@ async def run_termination_backfill(args: argparse.Namespace) -> int:
         client = await get_temporal_client()
         for row in matched:
             sid = row["submission_id"]
-            wf_id = f"feedback-termination-backfill-{args.tenant_code}-{sid}"
+            wf_id = f"feedback-termination-backfill-{args.tenant_code}-{sid}" + (f"-{args.run_tag}" if args.run_tag else "")
             payload = {
                 "submission_id": sid,
                 "tenant_code": args.tenant_code,
@@ -187,6 +187,7 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens override")
     parser.add_argument("--timeout", type=int, default=None, help="Optional timeout override (seconds)")
     parser.add_argument("--apply", action="store_true", help="Dispatch Temporal workflows (default is dry run)")
+    parser.add_argument("--run-tag", default="", help="Optional suffix for workflow IDs when re-testing previously completed submissions")
     args = parser.parse_args()
     return asyncio.run(run_termination_backfill(args))
 
