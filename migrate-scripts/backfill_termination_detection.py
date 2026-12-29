@@ -5,7 +5,7 @@ First gate (approved SQL filter):
   - submissions.submission_type = 'feedback'
   - feedback_submissions.completion_status = 'COMPLETED'
   - COALESCE(MAX(feedbacks.sequence), 0) <= 18
-  - NOT (COALESCE(feedback_submissions.meta_data, '{}'::jsonb) ? 'detected_termination')
+  - NOT (COALESCE(feedback_submissions.meta_data, '{}'::jsonb) ? 'termination')
   - Active feedback_extraction config has termination_detection.enabled = true
 
 Triggers `FeedbackTerminationBackfillWorkflow` (id: feedback-termination-backfill-<tenant>-<submission_id>)
@@ -81,7 +81,7 @@ async def fetch_first_gate_submissions(
             WHERE s.submission_type = 'feedback'
               AND s.tenant_code = $1
               AND fs.completion_status = 'COMPLETED'
-              AND NOT (COALESCE(fs.meta_data, '{}'::jsonb) ? 'detected_termination')
+              AND NOT (COALESCE(fs.meta_data, '{}'::jsonb) ? 'termination')
               AND ($2::text IS NULL OR fs.session_type = $2)
               AND ($3::text[] IS NULL OR s.submission_id = ANY($3::text[]))
             GROUP BY fs.submission_id, s.session_id, fs.session_type

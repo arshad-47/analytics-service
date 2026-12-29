@@ -966,9 +966,11 @@ async def extract_submission(
                 )
                 if combined_td_active and td_state["detected"] is False:
                     meta_patch = {
-                        "detected_termination": False,
-                        "termination_justification": td_state["justification"],
-                        "termination_checked_at": datetime.now(timezone.utc).isoformat(),
+                        "termination": {
+                            "detected_termination": False,
+                            "termination_reason": None,
+                            "termination_checked_at": datetime.now(timezone.utc).isoformat(),
+                        }
                     }
                     await conn.execute(
                         """
@@ -1032,9 +1034,11 @@ async def save_termination_detection_result(
     """
     now_iso = datetime.now(timezone.utc).isoformat()
     meta_patch = {
-        "detected_termination": bool(detected_termination),
-        "termination_reason": justification if detected_termination else None,
-        "termination_checked_at": now_iso,
+        "termination": {
+            "detected_termination": bool(detected_termination),
+            "termination_reason": justification if detected_termination else None,
+            "termination_checked_at": now_iso,
+        }
     }
     step_status = "terminated" if detected_termination else "success"
     step_entry: Dict[str, Any] = {
