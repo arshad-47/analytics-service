@@ -174,9 +174,9 @@ def append_termination_transcript_to_masking_user_prompt(
     cannot be rewritten by `{columns}` substitution.
     """
     return (
-        f"{masking_user_template}\n\n"
-        "Full ordered conversation for termination detection (use this, not only the masking pairs above):\n"
-        f"{full_conversation_text}"
+        "Full ordered conversation for termination detection (use this, not only the masking pairs below):\n"
+        f"{full_conversation_text}\n\n"
+        f"{masking_user_template}"
     )
 
 
