@@ -21,6 +21,7 @@ Usage:
 import argparse
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -187,8 +188,10 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens override")
     parser.add_argument("--timeout", type=int, default=None, help="Optional timeout override (seconds)")
     parser.add_argument("--apply", action="store_true", help="Dispatch Temporal workflows (default is dry run)")
-    parser.add_argument("--run-tag", default="", help="Optional suffix for workflow IDs when re-testing previously completed submissions")
+    parser.add_argument("--run-tag", default="", help="Optional suffix (letters, digits, -, _) for workflow IDs when re-running a session locally after clearing its DB marker")
     args = parser.parse_args()
+    if args.run_tag and not re.fullmatch(r"[A-Za-z0-9_-]+", args.run_tag):
+        parser.error("--run-tag may only contain letters, digits, '-' and '_'")
     return asyncio.run(run_termination_backfill(args))
 
 

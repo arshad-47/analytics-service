@@ -2169,7 +2169,7 @@ NOT terminated when:
 A thank-you at the end of a conversation that went through the feedback questions is a normal completion, not a termination.
 
 ## Age rules (Youth_Voice and General_Public_Voice)
-The age is the respondent's answer to the age question, not any other number (class, phone number, a child's age). If the respondent corrects it before any redirect/rejection, use the last age they gave to the age question. However, if the bot already rejected or redirected the respondent's age (for example by sending a redirect link like tumbolo.shikshagraha.org) and closed with a thank-you message, use the age that triggered the redirect — do not let a later reply override it. Read ages in digits or words, in any language ("बारह", "pandrah saal", "eleven"), with or without units. For a date of birth, work out the age at the session date; if the exact age cannot be told because the date is near a boundary, return false. For a range ("20-25"), decide only if every age in it gives the same reason; otherwise return false.
+The age is the respondent's answer to the age question, not any other number (class, phone number, a child's age). If the respondent corrects it before any redirect/rejection, use the last age they gave to the age question. However, if the bot already rejected or redirected the respondent's age (for example by sending a redirect link) and closed with a thank-you message, use the age that triggered the redirect — do not let a later reply override it. Read ages in digits or words, in any language ("बारह", "pandrah saal", "eleven"), with or without units. For a date of birth, work out the age at the session date; if the exact age cannot be told because the date is near a boundary, return false. For a range ("20-25"), decide only if every age in it gives the same reason; otherwise return false.
 - Youth_Voice: age 0 to 11 is AGE_BELOW_12; age 26 to 150 is AGE_ABOVE_25; ages 12 to 25 are eligible.
 - General_Public_Voice: age 0 to 11 is AGE_BELOW_12; age 12 to 25 is AGE_12_TO_25 (redirected to the youth bot); ages 26 to 150 are eligible.
 - INVALID_AGE: the age is above 150 or negative; or the reply is clearly not an age and the conversation shows the bot rejected it (it then ended, redirected or showed an error and asked no feedback question). A reply that is only hard to read, after which the bot carried on with feedback questions, is NOT invalid: return false.
@@ -2181,7 +2181,7 @@ The relationship is the respondent's answer to the relationship question. Eligib
 ## Answer
 If no reason applies, detected_termination is false and the reason is null.
 Never write respondent words, names, places or numbers in the output.$$,
-    $$Analyse the following {session_type} feedback answers:
+    $$Analyse the following {session_type} feedback conversation:
 {{text}}$$,
     TRUE,
     'Initial 1m_bots_termination_detection prompt',

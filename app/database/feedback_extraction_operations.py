@@ -145,7 +145,7 @@ def rows_fingerprint(rows) -> str:
 
 
 _ROWS_SQL = """
-    SELECT sequence, parent_id, question_key, message, translated_message
+    SELECT sequence, parent_id, question_key, message, translated_message, message_at
     FROM feedbacks
     WHERE submission_id = $1 AND tenant_code = $2
     ORDER BY sequence
@@ -316,7 +316,7 @@ async def load_submission_inputs(conn, submission_id: str, tenant_code: str) -> 
     """
     head = await conn.fetchrow(
         """
-        SELECT fs.session_type, fs.questionnaire_version, fs.source, s.program_id
+        SELECT fs.session_type, fs.questionnaire_version, fs.source, fs.completion_status, s.program_id
         FROM feedback_submissions fs
         JOIN submissions s ON s.submission_id = fs.submission_id AND s.tenant_code = fs.tenant_code
         WHERE fs.submission_id = $1 AND fs.tenant_code = $2
@@ -333,6 +333,7 @@ async def load_submission_inputs(conn, submission_id: str, tenant_code: str) -> 
     return {
         "session_type": head["session_type"],
         "questionnaire_version": head["questionnaire_version"],
+        "completion_status": head["completion_status"],
         "identity": persona_identity(head["session_type"], head["source"], head["program_id"],
                                      asked_fields(config_row["config"], head["questionnaire_version"])),
         "rows": [dict(r) for r in rows],
@@ -825,17 +826,24 @@ async def extract_submission(
         and masking_prompt is not None
         and td_policy.enabled
         and bool(td_policy.prompt_name)
+        and inputs.get("completion_status") == "COMPLETED"
     )
     td_prompt: Optional[Dict[str, Any]] = None
     masking_system_template = None if masking_prompt is None else masking_prompt["system_prompt"]
     if combined_td_active and td_policy.prompt_name:
         async with pool.acquire() as conn:
             td_prompt = await load_prompt_by_name(conn, td_policy.prompt_name, TERMINATION_DETECTION_ANALYSIS_TYPE)
+        first_row = inputs["rows"][0] if inputs["rows"] else {}
+        raw_dt = first_row.get("message_at") or first_row.get("created_at")
+        live_session_date = raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] if raw_dt else None)
+        full_td_conversation = build_conversation(inputs["rows"], ())
         masking_system_template = append_termination_to_masking_system_prompt(
-            masking_prompt["system_prompt"], td_prompt["system_prompt"], inputs["session_type"]
+            masking_prompt["system_prompt"], td_prompt["system_prompt"], inputs["session_type"],
+            session_date=live_session_date,
+            full_conversation_text=full_td_conversation.text,
         )
 
-    td_state: Dict[str, Any] = {"detected": None, "justification": None, "usage": None}
+    td_state: Dict[str, Any] = {"detected": None, "reason": None, "usage": None}
 
     class TerminationDetectedStop(Exception):
         """Internal control-flow signal to skip metadata_extraction when combined masking detects termination."""
@@ -864,7 +872,7 @@ async def extract_submission(
                         answer, session_type=inputs["session_type"]
                     )
                     td_state["detected"] = detected
-                    td_state["justification"] = reason
+                    td_state["reason"] = reason
                     td_state["usage"] = usage if isinstance(usage, dict) else {}
                     if detected is True:
                         raise TerminationDetectedStop()
@@ -906,14 +914,14 @@ async def extract_submission(
             }
             async with pool.acquire() as conn:
                 await save_termination_detection_result(
-                    conn, submission_id, tenant_code, True, td_state["justification"],
+                    conn, submission_id, tenant_code, True, td_state["reason"],
                     llm_log=combined_log, stages=tracker.stages,
                 )
         return SubmissionOutcome(
             submission_id, tenant_code, inputs["session_type"], inputs["questionnaire_version"],
             None, llm["model"], config_version_id, masking_version_id, write,
             {}, td_prompt["name"] if td_prompt is not None else "", tracker.stages,
-            detected_termination=True, termination_justification=td_state["justification"],
+            detected_termination=True, termination_justification=td_state["reason"],
         )
     except Exception as exc:
         exc.stages = tracker.stages
@@ -975,7 +983,8 @@ async def extract_submission(
                     await conn.execute(
                         """
                         UPDATE feedback_submissions
-                        SET meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                        SET completion_status = CASE WHEN completion_status = 'TERMINATED' THEN 'COMPLETED' ELSE completion_status END,
+                            meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
                             updated_at = now()
                         WHERE submission_id = $1 AND tenant_code = $2
                         """,
@@ -1010,7 +1019,7 @@ async def extract_submission(
         config_version_id, prompt_version_id, write, {f.name: (KIND_CATEGORY if len(f.bands) > 0 else f.kind) for f in config.fields}, prompt["name"],
         tracker.stages,
         detected_termination=td_state["detected"],
-        termination_justification=td_state["justification"],
+        termination_justification=td_state["reason"],
     )
 
 
@@ -1019,24 +1028,25 @@ async def save_termination_detection_result(
     submission_id: str,
     tenant_code: str,
     detected_termination: bool,
-    justification: Optional[str],
+    termination_reason: Optional[str],
     *,
     llm_log: Optional[Mapping[str, Any]] = None,
     stages: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     """
     Persists termination-detection outcome without adding any new DB column:
-    - Appends `detected_termination`, `termination_justification`, and `termination_checked_at`
-      into `feedback_submissions.meta_data`.
+    - Stores `termination` (`detected_termination`, `termination_reason`, and `termination_checked_at`)
+      inside `feedback_submissions.meta_data`.
     - Appends the `termination_detection` step (with stage details) into `submissions.process_status`.
     - When `detected_termination` is True, sets `feedback_submissions.completion_status = 'TERMINATED'`,
       `submissions.status = 'terminated'`, and `submissions.process_status.status = 'terminated'`.
+    - Locks `submissions` before `feedback_submissions` to match ingestion and `save_extraction`.
     """
     now_iso = datetime.now(timezone.utc).isoformat()
     meta_patch = {
         "termination": {
             "detected_termination": bool(detected_termination),
-            "termination_reason": justification if detected_termination else None,
+            "termination_reason": termination_reason if detected_termination else None,
             "termination_checked_at": now_iso,
         }
     }
@@ -1165,21 +1175,7 @@ async def detect_termination_only(
 
     conversation = build_conversation(inputs["rows"], ())
     if conversation.respondent_answers == 0:
-        if inputs["session_type"] == "Educator_Voice" and conversation.turns:
-            reason = "NO_CONSENT"
-            tracker.update(STAGE_TERMINATION_DETECTION, "success")
-            if write:
-                async with pool.acquire() as conn:
-                    await save_termination_detection_result(
-                        conn, submission_id, tenant_code, True, reason, llm_log=None, stages=tracker.stages
-                    )
-            return {
-                "status": "terminated",
-                "submission_id": submission_id,
-                "detected_termination": True,
-                "termination_reason": reason,
-                "stages": tracker.stages,
-            }
+        # Both live and backfill agree: zero respondent answers is a drop-off, not terminated.
         tracker.update(STAGE_TERMINATION_DETECTION, "skipped", reason="no_respondent_answers")
         if write:
             async with pool.acquire() as conn:

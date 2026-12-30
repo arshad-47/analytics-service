@@ -325,6 +325,10 @@ def test_every_persona_gets_a_version_that_calls_the_two_lists_and_nothing_else_
             versions = {v[0]: v for v in await _versions(conn, extraction_config_id(session_type))}
             assert [n for n, v in versions.items() if v[1]] == [newest]
             assert versions[newest - 1][2] == with_place_lists(versions[newest - 2][2])
+            assert versions[newest][2] == {
+                **versions[newest - 1][2],
+                "termination_detection": {"enabled": True, "prompt_name": "1m_bots_termination_detection"},
+            }
             program_id = await conn.fetchval("SELECT program_id FROM config WHERE id = $1::uuid", extraction_config_id(session_type))
             loaded = await load_extraction_config(conn, "mitra", session_type, program_id, "mitra")
             assert loaded["version"] == newest

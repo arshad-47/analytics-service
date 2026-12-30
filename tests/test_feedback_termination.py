@@ -87,13 +87,28 @@ def test_combined_response_strips_termination_keys_and_preserves_duplicate_key_e
     assert out_reason is None
 
 
+def test_combined_response_invalid_reason_fails_open_not_terminated():
+    for bad_reason in ("User said age 10", None, "", "AGE_BELOW_12"):
+        raw = json.dumps({
+            "2": {"masked_text": "hello", "pii_found": [], "abusive_language": False, "abusive_spans": []},
+            "detected_termination": True,
+            "termination_reason": bad_reason,
+        })
+        cleaned, detected, reason = extract_termination_from_combined_response(raw, session_type="Educator_Voice")
+        assert detected is False
+        assert reason is None
+        assert "2" in json.loads(cleaned)
+
+
 def test_append_termination_to_masking_system_prompt_replaces_placeholders():
     combined = append_termination_to_masking_system_prompt(
         "Masking prompt",
         "Rules for {{session_type}} on {session_date}",
         "General_Public_Voice",
         session_date="2026-12-29",
+        full_conversation_text="[1] Bot: Start?\n[2] Respondent: No\n[3] Bot: Thank you!",
     )
     assert "General_Public_Voice" in combined
     assert "2026-12-29" in combined
+    assert "[3] Bot: Thank you!" in combined
     assert '"termination_reason"' in combined

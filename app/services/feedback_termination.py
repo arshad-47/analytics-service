@@ -126,11 +126,14 @@ def append_termination_to_masking_system_prompt(
     termination_system_template: str,
     session_type: str,
     session_date: Optional[str] = None,
+    full_conversation_text: Optional[str] = None,
 ) -> str:
     """
     Appends the `1m_bots_termination_detection` rules onto the `pii_masking` system prompt on the fly,
     instructing the model to return `detected_termination` and `termination_reason` (allowlisted code or null)
     as top-level keys in the same JSON object as the masked sequence entries.
+    When `full_conversation_text` is provided, includes the complete ordered transcript (including
+    closing/trailing bot turns) so termination rules have the same evidence as the standalone path.
     """
     date_str = session_date or "unknown"
     td_rules = (
@@ -140,12 +143,19 @@ def append_termination_to_masking_system_prompt(
         .replace("{{session_date}}", date_str)
         .replace("{session_date}", date_str)
     )
+    transcript_section = (
+        f"\n\nFull ordered conversation for termination detection (use this, not only the masking pairs below):\n"
+        f"{full_conversation_text}\n"
+        if full_conversation_text
+        else ""
+    )
     addon = (
         "\n\n"
         "## Additional task: Termination Detection (same JSON object)\n\n"
         f"In addition to masking each sequence key above, also evaluate whether this `{session_type}` "
         "conversation was terminated at a screening step using the rules below:\n\n"
-        f"{td_rules}\n\n"
+        f"{td_rules}"
+        f"{transcript_section}\n\n"
         "Add these two top-level keys to the SAME JSON object you return (do NOT wrap in a nested object, "
         "and keep every sequence key unchanged):\n"
         '- "detected_termination": true or false (boolean)\n'
@@ -193,5 +203,6 @@ def extract_termination_from_combined_response(
         try:
             reason = validate_termination_reason(True, raw_reason, session_type)
         except ExtractionOutputError:
-            reason = None
+            # Never store TERMINATED with a null/invalid reason: fail open to not terminated.
+            return json.dumps(parsed, ensure_ascii=False), False, None
     return json.dumps(parsed, ensure_ascii=False), raw_flag, reason
