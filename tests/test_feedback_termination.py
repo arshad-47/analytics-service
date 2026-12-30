@@ -5,11 +5,13 @@ from app.services.feedback_extraction import Conversation, ExtractionOutputError
 from app.services.feedback_termination import (
     ALLOWED_TERMINATION_REASONS,
     append_termination_to_masking_system_prompt,
-    append_termination_transcript_to_masking_user_prompt,
     extract_termination_from_combined_response,
     parse_termination_response,
     render_termination_prompt,
+    termination_transcript_section,
 )
+from app.services.feedback_extraction import build_conversation
+from app.services.feedback_pii_masking import MaskingStep, build_masking_input, render_masking_prompt
 
 
 def _dummy_conversation(text: str = "[1] Bot: Can we get started?\n[2] Respondent: No\n[3] Bot: Thank you!") -> Conversation:
@@ -122,9 +124,46 @@ def test_append_termination_to_masking_system_prompt_replaces_placeholders():
     assert "2026-12-29" in combined_sys
     assert '"termination_reason"' in combined_sys
 
-    combined_user = append_termination_transcript_to_masking_user_prompt(
-        "Input: {{text}}",
-        "[1] Bot: Start?\n[2] Respondent: {columns}\n[3] Bot: Thank you!",
-    )
-    assert "[3] Bot: Thank you!" in combined_user
-    assert "{columns}" in combined_user
+    section = termination_transcript_section("[1] Bot: Start?\n[2] Respondent: {columns}\n[3] Bot: Thank you!")
+    assert "[3] Bot: Thank you!" in section
+    assert "{columns}" in section
+
+
+def _rows(*turns):
+    """feedbacks rows: ('bot'|'resp', text, question_key) in order; a respondent row has a parent_id."""
+    return [{"sequence": i, "message": text, "translated_message": "", "question_key": key,
+             "parent_id": i - 1 if role == "resp" else None} for i, (role, text, key) in enumerate(turns, start=1)]
+
+
+def _combined_prompt(rows, closing_keys=("THANKS",)):
+    """The prompt of the combined call as the activity builds it: the masking pairs without the closing turns, the full transcript apart."""
+    pairs = build_masking_input(build_conversation(rows, closing_keys))
+    transcript = termination_transcript_section(build_conversation(rows, ()).text)
+    return render_masking_prompt(MaskingStep("keys {columns}", "Answers: {{text}}", lambda p: ("{}", {}), transcript), pairs)
+
+
+def test_combined_prompt_shows_the_closing_turn_so_an_early_close_differs_from_a_normal_close():
+    early = _rows(("bot", "Do you consent?", "CONSENT"), ("resp", "No", None), ("bot", "Thank you for your time.", "THANKS"))
+    normal = _rows(("bot", "Do you consent?", "CONSENT"), ("resp", "Yes", None), ("bot", "How was the session?", "Q1"),
+                   ("resp", "Good", None), ("bot", "Thank you for your time.", "THANKS"))
+    early_prompt, normal_prompt = _combined_prompt(early), _combined_prompt(normal)
+    for prompt in (early_prompt, normal_prompt):
+        assert "[%d] Bot: Thank you for your time." % (3 if prompt is early_prompt else 5) in prompt   # the closing turn is there
+    # the masking pairs alone cannot tell them apart; the transcript can: the thank-you follows the consent answer directly
+    assert "[2] Respondent: No\n[3] Bot: Thank you for your time." in early_prompt
+    assert "[4] Respondent: Good\n[5] Bot: Thank you for your time." in normal_prompt
+
+
+def test_trailing_unanswered_question_is_visible_in_the_combined_prompt():
+    rows = _rows(("bot", "Do you consent?", "CONSENT"), ("resp", "Yes", None), ("bot", "What is your age?", "AGE"))
+    prompt = _combined_prompt(rows)
+    assert "[3] Bot: What is your age?" in prompt
+    assert "What is your age?" not in build_masking_input(build_conversation(rows, ("THANKS",)))["2"]["question"]
+
+
+def test_respondent_text_with_a_template_placeholder_is_shown_as_typed():
+    rows = _rows(("bot", "Do you consent?", "CONSENT"), ("resp", "Literal {{text}} and {columns}", None),
+                 ("bot", "Thank you for your time.", "THANKS"))
+    prompt = _combined_prompt(rows)
+    assert "[2] Respondent: Literal {{text}} and {columns}" in prompt            # in the transcript, untouched
+    assert prompt.count("Answers: ") == 1 and prompt.index("[2] Respondent: Literal") < prompt.index("Answers: ")

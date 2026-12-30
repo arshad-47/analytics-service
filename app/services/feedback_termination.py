@@ -165,19 +165,15 @@ def append_termination_to_masking_system_prompt(
     return masking_system_template + addon
 
 
-def append_termination_transcript_to_masking_user_prompt(
-    masking_user_template: str,
-    full_conversation_text: str,
-) -> str:
+def termination_transcript_section(full_conversation_text: str) -> str:
     """
-    Appends the full ordered conversation transcript (including closing/trailing bot turns)
-    to the `pii_masking` USER prompt so respondent text never enters the system prompt and
-    cannot be rewritten by `{columns}` substitution.
+    The full ordered conversation (closing and trailing bot turns included) as the block that goes in front of the
+    `pii_masking` USER prompt. It is given to `MaskingStep.transcript`, not merged into the template: respondent text
+    never enters the system prompt and is never touched by the `{columns}` / `{{text}}` substitutions.
     """
     return (
         "Full ordered conversation for termination detection (use this, not only the masking pairs below):\n"
-        f"{full_conversation_text}\n\n"
-        f"{masking_user_template}"
+        f"{full_conversation_text}"
     )
 
 

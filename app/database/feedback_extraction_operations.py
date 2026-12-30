@@ -59,10 +59,10 @@ from app.services.feedback_constants import COMPLETION_TERMINATED
 from app.services.feedback_extraction import build_conversation
 from app.services.feedback_termination import (
     append_termination_to_masking_system_prompt,
-    append_termination_transcript_to_masking_user_prompt,
     extract_termination_from_combined_response,
     parse_termination_response,
     render_termination_prompt,
+    termination_transcript_section,
 )
 from app.services.feedback_pii_masking import MaskingStep, masking_meta
 from app.services.llm import LlmProviderError, default_model, split_llm_usage
@@ -840,6 +840,7 @@ async def extract_submission(
     td_prompt: Optional[Dict[str, Any]] = None
     masking_system_template = None if masking_prompt is None else masking_prompt["system_prompt"]
     masking_user_template = None if masking_prompt is None else masking_prompt["user_prompt"]
+    termination_transcript = ""
     if combined_td_active and td_policy.prompt_name:
         async with pool.acquire() as conn:
             td_prompt = await load_prompt_by_name(conn, td_policy.prompt_name, TERMINATION_DETECTION_ANALYSIS_TYPE)
@@ -849,9 +850,7 @@ async def extract_submission(
             masking_prompt["system_prompt"], td_prompt["system_prompt"], inputs["session_type"],
             session_date=live_session_date,
         )
-        masking_user_template = append_termination_transcript_to_masking_user_prompt(
-            masking_prompt["user_prompt"], full_td_conversation.text,
-        )
+        termination_transcript = termination_transcript_section(full_td_conversation.text)
 
     td_state: Dict[str, Any] = {"detected": None, "reason": None, "usage": None}
 
@@ -894,7 +893,7 @@ async def extract_submission(
         return call_llm
 
     masking_step = None if masking_prompt is None else MaskingStep(
-        masking_system_template, masking_user_template, make_call("masking"))
+        masking_system_template, masking_user_template, make_call("masking"), termination_transcript)
 
     async def log_call(purpose: str, error: Optional[Exception], usage: Any, response: Any = None) -> None:
         version = masking_version_id if purpose == "masking" else prompt_version_id
