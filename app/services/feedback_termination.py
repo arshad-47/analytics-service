@@ -64,8 +64,9 @@ def validate_termination_reason(
     code = raw_reason.strip().upper()
     allowed = ALLOWED_TERMINATION_REASONS.get(session_type or "", ALL_TERMINATION_REASONS)
     if code not in allowed:
+        # The code is model output and can hold personal data: it never enters the message (llm_logs, Temporal history).
         raise ExtractionOutputError(
-            f"termination_reason {code!r} is not allowed for session_type {session_type!r}"
+            f"termination_reason is not an allowed code for session_type {session_type!r}"
         )
     return code
 

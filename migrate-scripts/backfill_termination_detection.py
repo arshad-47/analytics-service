@@ -1,7 +1,9 @@
 """
 Temporal-tracked backfill CLI for 1MV Feedback Termination Detection ONLY.
 
-First gate (approved SQL filter):
+First gate (approved SQL filter). The rule depends on the session's status: an IN_PROGRESS (or any not COMPLETED)
+session is eligible at any length, a COMPLETED session only while its highest message sequence is below 18 (a COMPLETED
+session with sequence 18 or more is left out):
   - submissions.submission_type = 'feedback'
   - NOT (feedback_submissions.completion_status = 'COMPLETED' AND COALESCE(MAX(feedbacks.sequence), 0) >= 18)
   - NOT (COALESCE(feedback_submissions.meta_data, '{}'::jsonb) ? 'termination')
@@ -37,11 +39,17 @@ from app.temporal.workflows import FeedbackTerminationBackfillWorkflow  # noqa: 
 FIRST_GATE_MAX_SEQUENCE = 18
 
 
-def parse_submission_ids(raw: Optional[str]) -> Optional[List[str]]:
-    if not raw:
-        return None
-    ids = [part.strip() for part in raw.split(",") if part.strip()]
-    return ids or None
+def _submission_id(text: str) -> str:
+    """One submission id as stored (commas are part of it: '11,189'); surrounding spaces dropped, never empty."""
+    value = text.strip()
+    if value == "":
+        raise argparse.ArgumentTypeError("a submission id cannot be empty")
+    return value
+
+
+def parse_submission_ids(ids: Optional[List[str]]) -> Optional[List[str]]:
+    """The ids given with --submission-id (repeatable), duplicates dropped; None when none was given. Never split on commas."""
+    return list(dict.fromkeys(ids)) if ids else None
 
 
 async def fetch_first_gate_submissions(
@@ -51,7 +59,11 @@ async def fetch_first_gate_submissions(
     submission_ids: Optional[List[str]],
     limit: Optional[int],
 ) -> List[Dict[str, str]]:
-    """Returns eligible feedback submissions matching the approved sequence <= 18 first gate."""
+    """
+    Returns the feedback submissions that pass the first gate: no termination result stored yet, the persona has an active
+    config with termination detection enabled, and NOT (completion_status = 'COMPLETED' AND highest sequence >= 18). So a
+    session that is not COMPLETED is eligible at any length, a COMPLETED one only while its highest sequence is below 18.
+    """
     rows = await conn.fetch(
         """
         WITH active_td_personas AS (
@@ -176,11 +188,15 @@ async def run_termination_backfill(args: argparse.Namespace) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Backfill 1m_bots_termination_detection ONLY (sequence <= 18 gate) via Temporal."
+        description="Backfill 1m_bots_termination_detection ONLY via Temporal. Gate: a session that is not COMPLETED is "
+                    "eligible at any length; a COMPLETED session only while its highest message sequence is below 18."
     )
     parser.add_argument("--tenant-code", required=True, help="Tenant code (e.g. mitra)")
     parser.add_argument("--session-type", default=None, help="Optional filter (e.g. Parent_Voice)")
-    parser.add_argument("--submission-ids", default=None, help="Optional comma-separated submission_ids")
+    parser.add_argument("--submission-id", "--submission-ids", "--submission_id", type=_submission_id, action="append",
+                        dest="submission_ids", metavar="ID",
+                        help="Optional: only this session, exactly as stored (ids contain commas: 11,189 is ONE id); "
+                             "repeat the flag for several")
     parser.add_argument("--limit", type=int, default=None, help="Optional max records to process")
     parser.add_argument("--model", default=None, help="Optional LLM model override")
     parser.add_argument("--max-tokens", type=int, default=None, help="Optional max_tokens override")

@@ -49,6 +49,16 @@ def test_parse_rejects_free_text_and_wrong_persona_reason():
         )
 
 
+def test_rejected_reason_text_never_enters_the_error_message():
+    secret = "ravi.kumar@example.org"
+    for raw in (secret, secret.upper()):
+        with pytest.raises(ExtractionOutputError) as caught:
+            parse_termination_response(
+                json.dumps({"detected_termination": True, "termination_reason": raw}), session_type="Youth_Voice")
+        assert "ravi" not in str(caught.value).lower() and "example.org" not in str(caught.value).lower()
+        assert "Youth_Voice" in str(caught.value)
+
+
 def test_render_termination_prompt_replaces_placeholders_and_appends_contract():
     rendered = render_termination_prompt(
         "Persona: {{session_type}} / {session_type} Date: {{session_date}} / {session_date}",
