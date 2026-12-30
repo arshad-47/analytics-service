@@ -164,6 +164,22 @@ def append_termination_to_masking_system_prompt(
     return masking_system_template + addon
 
 
+def append_termination_transcript_to_masking_user_prompt(
+    masking_user_template: str,
+    full_conversation_text: str,
+) -> str:
+    """
+    Appends the full ordered conversation transcript (including closing/trailing bot turns)
+    to the `pii_masking` USER prompt so respondent text never enters the system prompt and
+    cannot be rewritten by `{columns}` substitution.
+    """
+    return (
+        f"{masking_user_template}\n\n"
+        "Full ordered conversation for termination detection (use this, not only the masking pairs above):\n"
+        f"{full_conversation_text}"
+    )
+
+
 def extract_termination_from_combined_response(
     text: Any,
     session_type: Optional[str] = None,
@@ -203,6 +219,7 @@ def extract_termination_from_combined_response(
         try:
             reason = validate_termination_reason(True, raw_reason, session_type)
         except ExtractionOutputError:
-            # Never store TERMINATED with a null/invalid reason: fail open to not terminated.
-            return json.dumps(parsed, ensure_ascii=False), False, None
+            # Never store TERMINATED with a null/invalid reason, and never write a permanent false marker:
+            # return None (unknown) so a later run or retry can re-evaluate this session.
+            return json.dumps(parsed, ensure_ascii=False), None, None
     return json.dumps(parsed, ensure_ascii=False), raw_flag, reason

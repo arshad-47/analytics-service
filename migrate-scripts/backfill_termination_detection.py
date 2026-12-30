@@ -3,8 +3,7 @@ Temporal-tracked backfill CLI for 1MV Feedback Termination Detection ONLY.
 
 First gate (approved SQL filter):
   - submissions.submission_type = 'feedback'
-  - feedback_submissions.completion_status = 'COMPLETED'
-  - COALESCE(MAX(feedbacks.sequence), 0) <= 18
+  - NOT (feedback_submissions.completion_status = 'COMPLETED' AND COALESCE(MAX(feedbacks.sequence), 0) >= 18)
   - NOT (COALESCE(feedback_submissions.meta_data, '{}'::jsonb) ? 'termination')
   - Active feedback_extraction config has termination_detection.enabled = true
 
@@ -81,12 +80,11 @@ async def fetch_first_gate_submissions(
              AND f.tenant_code = s.tenant_code
             WHERE s.submission_type = 'feedback'
               AND s.tenant_code = $1
-              AND fs.completion_status = 'COMPLETED'
               AND NOT (COALESCE(fs.meta_data, '{}'::jsonb) ? 'termination')
               AND ($2::text IS NULL OR fs.session_type = $2)
               AND ($3::text[] IS NULL OR s.submission_id = ANY($3::text[]))
-            GROUP BY fs.submission_id, s.session_id, fs.session_type
-            HAVING COALESCE(MAX(f.sequence), 0) <= $4
+            GROUP BY fs.submission_id, s.session_id, fs.session_type, fs.completion_status
+            HAVING NOT (fs.completion_status = 'COMPLETED' AND COALESCE(MAX(f.sequence), 0) >= $4)
         )
         SELECT submission_id, session_id, session_type, max_sequence
         FROM session_seq

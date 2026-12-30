@@ -59,6 +59,7 @@ from app.services.feedback_constants import COMPLETION_TERMINATED
 from app.services.feedback_extraction import build_conversation
 from app.services.feedback_termination import (
     append_termination_to_masking_system_prompt,
+    append_termination_transcript_to_masking_user_prompt,
     extract_termination_from_combined_response,
     parse_termination_response,
     render_termination_prompt,
@@ -756,6 +757,15 @@ def outcome_summary(outcome: SubmissionOutcome) -> Dict[str, Any]:
     }
 
 
+def first_session_date(rows: List[Mapping[str, Any]]) -> Optional[str]:
+    """Returns YYYY-MM-DD from the first row carrying a non-null message_at (or created_at)."""
+    for row in rows:
+        raw_dt = row.get("message_at") or row.get("created_at")
+        if raw_dt is not None:
+            return raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] or None)
+    return None
+
+
 async def extract_submission(
     pool,
     submission_id: str,
@@ -826,21 +836,21 @@ async def extract_submission(
         and masking_prompt is not None
         and td_policy.enabled
         and bool(td_policy.prompt_name)
-        and inputs.get("completion_status") == "COMPLETED"
     )
     td_prompt: Optional[Dict[str, Any]] = None
     masking_system_template = None if masking_prompt is None else masking_prompt["system_prompt"]
+    masking_user_template = None if masking_prompt is None else masking_prompt["user_prompt"]
     if combined_td_active and td_policy.prompt_name:
         async with pool.acquire() as conn:
             td_prompt = await load_prompt_by_name(conn, td_policy.prompt_name, TERMINATION_DETECTION_ANALYSIS_TYPE)
-        first_row = inputs["rows"][0] if inputs["rows"] else {}
-        raw_dt = first_row.get("message_at") or first_row.get("created_at")
-        live_session_date = raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] if raw_dt else None)
+        live_session_date = first_session_date(inputs["rows"])
         full_td_conversation = build_conversation(inputs["rows"], ())
         masking_system_template = append_termination_to_masking_system_prompt(
             masking_prompt["system_prompt"], td_prompt["system_prompt"], inputs["session_type"],
             session_date=live_session_date,
-            full_conversation_text=full_td_conversation.text,
+        )
+        masking_user_template = append_termination_transcript_to_masking_user_prompt(
+            masking_prompt["user_prompt"], full_td_conversation.text,
         )
 
     td_state: Dict[str, Any] = {"detected": None, "reason": None, "usage": None}
@@ -884,7 +894,7 @@ async def extract_submission(
         return call_llm
 
     masking_step = None if masking_prompt is None else MaskingStep(
-        masking_system_template, masking_prompt["user_prompt"], make_call("masking"))
+        masking_system_template, masking_user_template, make_call("masking"))
 
     async def log_call(purpose: str, error: Optional[Exception], usage: Any, response: Any = None) -> None:
         version = masking_version_id if purpose == "masking" else prompt_version_id
@@ -916,6 +926,7 @@ async def extract_submission(
                 await save_termination_detection_result(
                     conn, submission_id, tenant_code, True, td_state["reason"],
                     llm_log=combined_log, stages=tracker.stages,
+                    input_fingerprint=inputs["fingerprint"],
                 )
         return SubmissionOutcome(
             submission_id, tenant_code, inputs["session_type"], inputs["questionnaire_version"],
@@ -983,7 +994,11 @@ async def extract_submission(
                     await conn.execute(
                         """
                         UPDATE feedback_submissions
-                        SET completion_status = CASE WHEN completion_status = 'TERMINATED' THEN 'COMPLETED' ELSE completion_status END,
+                        SET completion_status = CASE
+                                WHEN completion_status = 'TERMINATED'
+                                THEN COALESCE(NULLIF(meta_data -> 'termination' ->> 'previous_completion_status', 'TERMINATED'), 'COMPLETED')
+                                ELSE completion_status
+                            END,
                             meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
                             updated_at = now()
                         WHERE submission_id = $1 AND tenant_code = $2
@@ -1032,6 +1047,7 @@ async def save_termination_detection_result(
     *,
     llm_log: Optional[Mapping[str, Any]] = None,
     stages: Optional[List[Dict[str, Any]]] = None,
+    input_fingerprint: Optional[str] = None,
 ) -> None:
     """
     Persists termination-detection outcome without adding any new DB column:
@@ -1059,6 +1075,13 @@ async def save_termination_detection_result(
         "completed_timestamp": now_iso,
     }
     async with conn.transaction():
+        if input_fingerprint is not None:
+            current = rows_fingerprint(await conn.fetch(_ROWS_SQL, submission_id, tenant_code))
+            if current != input_fingerprint:
+                raise StaleExtractionError(
+                    f"feedback session {submission_id} changed while termination detection was running; "
+                    f"nothing was written, it must run again on the new content"
+                )
         if detected_termination:
             await conn.execute(
                 """
@@ -1088,12 +1111,23 @@ async def save_termination_detection_result(
             await conn.execute(
                 """
                 UPDATE feedback_submissions
-                SET completion_status = $3,
-                    meta_data = COALESCE(meta_data, '{}'::jsonb) || $4::jsonb,
+                SET meta_data = jsonb_set(
+                        COALESCE(meta_data, '{}'::jsonb),
+                        '{termination}',
+                        $4::jsonb || jsonb_build_object(
+                            'previous_completion_status',
+                            CASE
+                                WHEN completion_status <> 'TERMINATED' THEN completion_status
+                                ELSE COALESCE(meta_data -> 'termination' ->> 'previous_completion_status', 'COMPLETED')
+                            END
+                        ),
+                        true
+                    ),
+                    completion_status = $3,
                     updated_at = now()
                 WHERE submission_id = $1 AND tenant_code = $2
                 """,
-                submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch),
+                submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch["termination"]),
             )
         else:
             await conn.execute(
@@ -1118,7 +1152,12 @@ async def save_termination_detection_result(
             await conn.execute(
                 """
                 UPDATE feedback_submissions
-                SET meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                SET completion_status = CASE
+                        WHEN completion_status = 'TERMINATED'
+                        THEN COALESCE(NULLIF(meta_data -> 'termination' ->> 'previous_completion_status', 'TERMINATED'), 'COMPLETED')
+                        ELSE completion_status
+                    END,
+                    meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
                     updated_at = now()
                 WHERE submission_id = $1 AND tenant_code = $2
                 """,
@@ -1190,9 +1229,7 @@ async def detect_termination_only(
             "stages": tracker.stages,
         }
 
-    first_row = inputs["rows"][0] if inputs["rows"] else {}
-    raw_dt = first_row.get("message_at") or first_row.get("created_at")
-    session_date = raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] if raw_dt else None)
+    session_date = first_session_date(inputs["rows"])
     prompt_text = render_termination_prompt(
         td_prompt["system_prompt"], td_prompt["user_prompt"], inputs["session_type"], conversation,
         session_date=session_date,
@@ -1240,7 +1277,8 @@ async def detect_termination_only(
         }
         async with pool.acquire() as conn:
             await save_termination_detection_result(
-                conn, submission_id, tenant_code, detected, reason, llm_log=td_log, stages=tracker.stages
+                conn, submission_id, tenant_code, detected, reason, llm_log=td_log, stages=tracker.stages,
+                input_fingerprint=inputs["fingerprint"],
             )
     return {
         "status": "terminated" if detected else "success",
