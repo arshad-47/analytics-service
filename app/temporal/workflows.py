@@ -245,7 +245,7 @@ class ConfigDrivenProcessingWorkflow:
                     steps_execution[idx]["completed_timestamp"] = workflow.now().isoformat()
                     raise ValueError(unsupported_err)
 
-            final_status = "terminated" if any(s.get("status") == "terminated" for s in steps_execution) else "success"
+            final_status = "success"
             # Update final status with execution details
             await workflow.execute_activity(
                 update_status_activity,

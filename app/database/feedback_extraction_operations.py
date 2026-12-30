@@ -1085,31 +1085,6 @@ async def save_termination_detection_result(
         if detected_termination:
             await conn.execute(
                 """
-                UPDATE submissions
-                SET status = 'terminated',
-                    process_status = jsonb_set(
-                        jsonb_set(
-                            jsonb_set(
-                                COALESCE(process_status, '{"steps": []}'::jsonb),
-                                '{steps}',
-                                COALESCE(process_status -> 'steps', '[]'::jsonb) || jsonb_build_array($3::jsonb),
-                                true
-                            ),
-                            '{status}',
-                            '"terminated"'::jsonb,
-                            true
-                        ),
-                        '{timestamp}',
-                        to_jsonb($4::text),
-                        true
-                    ),
-                    updated_at = now()
-                WHERE submission_id = $1 AND tenant_code = $2
-                """,
-                submission_id, tenant_code, json.dumps(step_entry), now_iso,
-            )
-            await conn.execute(
-                """
                 UPDATE feedback_submissions
                 SET meta_data = jsonb_set(
                         COALESCE(meta_data, '{}'::jsonb),
@@ -1130,25 +1105,6 @@ async def save_termination_detection_result(
                 submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch["termination"]),
             )
         else:
-            await conn.execute(
-                """
-                UPDATE submissions
-                SET process_status = jsonb_set(
-                        jsonb_set(
-                            COALESCE(process_status, '{"steps": []}'::jsonb),
-                            '{steps}',
-                            COALESCE(process_status -> 'steps', '[]'::jsonb) || jsonb_build_array($3::jsonb),
-                            true
-                        ),
-                        '{timestamp}',
-                        to_jsonb($4::text),
-                        true
-                    ),
-                    updated_at = now()
-                WHERE submission_id = $1 AND tenant_code = $2
-                """,
-                submission_id, tenant_code, json.dumps(step_entry), now_iso,
-            )
             await conn.execute(
                 """
                 UPDATE feedback_submissions
