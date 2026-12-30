@@ -68,6 +68,10 @@ class MaskingStep:
     system_template: str
     user_template: str
     call_llm: Callable[[str], Tuple[str, Dict[str, Any]]]
+    # The termination transcript of the combined call (full ordered conversation, closing messages included). It is NOT
+    # part of the template: it is put in front of the user prompt AFTER the `{{text}}` substitution, so a respondent
+    # message that contains `{{text}}` is shown as typed and never replaced by the masking input.
+    transcript: str = ""
 
 
 def build_masking_input(conversation: Conversation) -> Dict[str, Dict[str, str]]:
@@ -94,6 +98,8 @@ def render_masking_prompt(step: MaskingStep, pairs: Mapping[str, Mapping[str, st
     """
     system = step.system_template.replace("{columns}", json.dumps(list(pairs), ensure_ascii=False))
     user = step.user_template.replace("{{text}}", json.dumps(pairs, ensure_ascii=False))
+    if step.transcript:
+        user = f"{step.transcript}\n\n{user}"
     return f"{system}\n\n{user}"
 
 

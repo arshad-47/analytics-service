@@ -13,6 +13,7 @@ from app.temporal.workflows import (
     MigrationWorkflow,
     TriggerBulkRetryWorkflow,
     FeedbackMetadataReextractionWorkflow,
+    FeedbackTerminationBackfillWorkflow,
 )
 from app.temporal.activities import (
     update_status_activity,
@@ -29,6 +30,7 @@ from app.temporal.statement_category_activity import statement_category_activity
 from app.temporal.feedback_extraction_activity import (
     feedback_metadata_extraction_activity,
     feedback_metadata_reextraction_activity,
+    feedback_termination_backfill_activity,
 )
 logger = logging.getLogger("analytics_service.temporal.worker")
 
@@ -80,6 +82,7 @@ async def start_worker():
         MigrationWorkflow,
         TriggerBulkRetryWorkflow,
         FeedbackMetadataReextractionWorkflow,
+        FeedbackTerminationBackfillWorkflow,
     ]
     activities = [
         pii_and_abusive_language_detection_activity,
@@ -90,6 +93,7 @@ async def start_worker():
         statement_category_activity,
         feedback_metadata_extraction_activity,
         feedback_metadata_reextraction_activity,
+        feedback_termination_backfill_activity,
         update_status_activity,
         fetch_pending_submissions_activity,
         run_migration_activity,

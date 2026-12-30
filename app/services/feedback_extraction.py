@@ -140,8 +140,17 @@ class PiiPolicy:
     extraction_text: str = EXTRACTION_TEXT_ORIGINAL   # what the extraction call reads: 'original' or 'masked' (see EXTRACTION_TEXTS)
 
 
+@dataclass(frozen=True)
+class TerminationPolicy:
+    """Optional termination-detection gate of one program (config block `termination_detection`)."""
+    enabled: bool = False
+    prompt_name: Optional[str] = None
+    llm_model: Optional[str] = None
+
+
 DEFAULT_LIMITS = Limits()
 DEFAULT_PII_POLICY = PiiPolicy()
+DEFAULT_TERMINATION_POLICY = TerminationPolicy()
 
 
 @dataclass(frozen=True)
@@ -224,6 +233,7 @@ class ExtractionConfig:
     placeholders: FrozenSet[str] = DEFAULT_PLACEHOLDER_KEYS    # normalised keys (see _placeholder_key)
     prompt_variables: Mapping[str, str] = field(default_factory=dict)        # extra {{variables}} of the prompt
     submission_columns: Mapping[str, str] = field(default_factory=dict)      # submissions column -> extracted field copied there
+    termination_detection: TerminationPolicy = DEFAULT_TERMINATION_POLICY
 
     def field_names(self) -> Tuple[str, ...]:
         return tuple(f.name for f in self.fields)
@@ -235,7 +245,7 @@ class ExtractionConfig:
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 _TOP_KEYS = {"schema_version", "persona", "session_type", "source_note", "fields", "pii", "llm", "prompt_name",
-             "prompt_variables", "limits", "placeholders", "copy_to_submission"}
+             "prompt_variables", "limits", "placeholders", "copy_to_submission", "termination_detection"}
 # Field keys that call a list of the config table by its name -> the config_type of that list.
 LIST_KEYS = {"state_list_config": CONFIG_TYPE_STATE_LIST, "district_list_config": CONFIG_TYPE_DISTRICT_LIST}
 _FIELD_KEYS = {"name", "kind", "description", "categories", "guidance", "provisional", "min", "max", "sensitive",
@@ -827,8 +837,33 @@ def parse_extraction_config(raw: Any, lists: Optional[Mapping[str, Any]] = None)
                 llm[key] = llm_raw[key]
     submission_columns = _parse_copy_to_submission(raw["copy_to_submission"], fields) \
         if raw.get("copy_to_submission") is not None else {}
+    termination_policy = DEFAULT_TERMINATION_POLICY
+    if raw.get("termination_detection") is not None:
+        td_raw = raw["termination_detection"]
+        if not isinstance(td_raw, dict):
+            raise ExtractionConfigError("termination_detection must be an object")
+        unknown_td = sorted(set(td_raw) - {"enabled", "prompt_name", "llm_model"})
+        if unknown_td:
+            raise ExtractionConfigError(f"termination_detection has unknown key(s): {unknown_td}")
+        td_enabled = td_raw.get("enabled", False)
+        if not isinstance(td_enabled, bool):
+            raise ExtractionConfigError("termination_detection.enabled must be a boolean")
+        td_prompt = td_raw.get("prompt_name")
+        if td_prompt is not None and not _is_text(td_prompt):
+            raise ExtractionConfigError("termination_detection.prompt_name must be a non-empty string or null")
+        if td_enabled and not td_prompt:
+            raise ExtractionConfigError("termination_detection.prompt_name is required when enabled is true")
+        td_model = td_raw.get("llm_model")
+        if td_model is not None and not _is_text(td_model):
+            raise ExtractionConfigError("termination_detection.llm_model must be a non-empty string or null")
+        termination_policy = TerminationPolicy(
+            enabled=td_enabled,
+            prompt_name=td_prompt.strip() if td_prompt else None,
+            llm_model=td_model.strip() if td_model else None,
+        )
     return ExtractionConfig(persona.strip(), session_type.strip(), tuple(fields), pii_types, llm, prompt_name,
-                            pii_descriptions, limits, pii_policy, placeholders, prompt_variables, submission_columns)
+                            pii_descriptions, limits, pii_policy, placeholders, prompt_variables, submission_columns,
+                            termination_policy)
 
 
 # ------------------------------------------------------------------------------------------------ conversation

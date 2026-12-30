@@ -52,6 +52,7 @@ from app.services.feedback_extraction_constants import (  # noqa: E402
     CONFIG_TYPE_FEEDBACK_EXTRACTION,
     KIND_CATEGORY,
     KIND_FREE_TEXT,
+    STAGE_PII_MASKING,
     STATUS_EXTRACTED,
 )
 
@@ -116,6 +117,16 @@ def _add_usage(agg: Dict[str, Any], usage: Any) -> None:
 def _add_outcome(agg: Dict[str, Any], outcome, top: int, values: Dict[str, Counter]) -> None:
     subs = agg["submissions"]
     subs["processed"] += 1
+    if outcome.run is None:
+        if getattr(outcome, "detected_termination", False) is True:
+            subs["terminated"] = subs.get("terminated", 0) + 1
+        # The combined masking + termination call was billed although no extraction run exists: its usage is in the stage record.
+        masking = next((s for s in outcome.stages if s.get("name") == STAGE_PII_MASKING and s.get("status") == "success"), None)
+        if masking is not None:
+            subs["llm_calls"] += 1
+            agg["tokens"]["prompt"] += int(masking.get("prompt_tokens") or 0)
+            agg["tokens"]["completion"] += int(masking.get("completion_tokens") or 0)
+        return
     if outcome.run.llm_called:
         subs["llm_calls"] += 1
         prompt_tokens, completion_tokens, _ = split_llm_usage(outcome.run.usage)

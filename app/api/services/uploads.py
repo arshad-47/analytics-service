@@ -34,6 +34,7 @@ from app.services.feedback_constants import (
     ADAPTER_CONVERSATION_ROWS,
     ADAPTER_WIDE_FORM,
     COMPLETION_COMPLETED,
+    TERMINAL_COMPLETION_STATUSES,
     CONFIG_KEY_INGESTION_SCHEMA,
     CONFIG_KEY_MAX_CSV_UPLOAD_BYTES,
     FEEDBACK_REPORT_TYPE,
@@ -1107,7 +1108,7 @@ def _classify_mitra_events(
         message_count, max_sequence, completion_status = _session_stats(event)
         grown = message_count > stored["message_count"] or max_sequence > stored["max_sequence"]
         status_flip = (
-            completion_status == COMPLETION_COMPLETED and stored["completion_status"] != COMPLETION_COMPLETED
+            completion_status == COMPLETION_COMPLETED and stored["completion_status"] not in TERMINAL_COMPLETION_STATUSES
         )
         if grown or status_flip:
             to_publish.append((event, "updated"))

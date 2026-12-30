@@ -52,6 +52,17 @@ from app.services.feedback_extraction_constants import (
     PII_MASKING_ANALYSIS_TYPE,
     STAGE_METADATA_EXTRACTION,
     STAGE_PII_MASKING,
+    STAGE_TERMINATION_DETECTION,
+    TERMINATION_DETECTION_ANALYSIS_TYPE,
+)
+from app.services.feedback_constants import COMPLETION_TERMINATED
+from app.services.feedback_extraction import build_conversation
+from app.services.feedback_termination import (
+    append_termination_to_masking_system_prompt,
+    extract_termination_from_combined_response,
+    parse_termination_response,
+    render_termination_prompt,
+    termination_transcript_section,
 )
 from app.services.feedback_pii_masking import MaskingStep, masking_meta
 from app.services.llm import LlmProviderError, default_model, split_llm_usage
@@ -135,7 +146,7 @@ def rows_fingerprint(rows) -> str:
 
 
 _ROWS_SQL = """
-    SELECT sequence, parent_id, question_key, message, translated_message
+    SELECT sequence, parent_id, question_key, message, translated_message, message_at
     FROM feedbacks
     WHERE submission_id = $1 AND tenant_code = $2
     ORDER BY sequence
@@ -306,7 +317,7 @@ async def load_submission_inputs(conn, submission_id: str, tenant_code: str) -> 
     """
     head = await conn.fetchrow(
         """
-        SELECT fs.session_type, fs.questionnaire_version, fs.source, s.program_id
+        SELECT fs.session_type, fs.questionnaire_version, fs.source, fs.completion_status, s.program_id
         FROM feedback_submissions fs
         JOIN submissions s ON s.submission_id = fs.submission_id AND s.tenant_code = fs.tenant_code
         WHERE fs.submission_id = $1 AND fs.tenant_code = $2
@@ -323,6 +334,7 @@ async def load_submission_inputs(conn, submission_id: str, tenant_code: str) -> 
     return {
         "session_type": head["session_type"],
         "questionnaire_version": head["questionnaire_version"],
+        "completion_status": head["completion_status"],
         "identity": persona_identity(head["session_type"], head["source"], head["program_id"],
                                      asked_fields(config_row["config"], head["questionnaire_version"])),
         "rows": [dict(r) for r in rows],
@@ -714,6 +726,8 @@ class SubmissionOutcome:
     field_kinds: Dict[str, str] = field(default_factory=dict)   # field name -> 'category' | 'free_text' | 'integer'
     prompt_name: Optional[str] = None                           # the prompt that was used
     stages: List[Dict[str, Any]] = field(default_factory=list)  # what each LLM stage did, see StageTracker
+    detected_termination: Optional[bool] = None
+    termination_justification: Optional[str] = None
 
 
 def outcome_summary(outcome: SubmissionOutcome) -> Dict[str, Any]:
@@ -741,6 +755,15 @@ def outcome_summary(outcome: SubmissionOutcome) -> Dict[str, Any]:
         "fields": [{"name": f.field_name, "kind": outcome.field_kinds.get(f.field_name), "status": f.status,
                     "value": safe(outcome.field_kinds.get(f.field_name), f.value)} for f in run.result.fields],
     }
+
+
+def first_session_date(rows: List[Mapping[str, Any]]) -> Optional[str]:
+    """Returns YYYY-MM-DD from the first row carrying a non-null message_at (or created_at)."""
+    for row in rows:
+        raw_dt = row.get("message_at") or row.get("created_at")
+        if raw_dt is not None:
+            return raw_dt.strftime("%Y-%m-%d") if hasattr(raw_dt, "strftime") else (str(raw_dt)[:10] or None)
+    return None
 
 
 async def extract_submission(
@@ -806,6 +829,34 @@ async def extract_submission(
     config_version_id = inputs["config_row"]["id"]
     masking_version_id = None if masking_prompt is None else masking_prompt["id"]
 
+    # Combine termination detection into the pii_masking call on the fly for new incoming sessions.
+    td_policy = config.termination_detection
+    combined_td_active = (
+        not skip_masking
+        and masking_prompt is not None
+        and td_policy.enabled
+        and bool(td_policy.prompt_name)
+    )
+    td_prompt: Optional[Dict[str, Any]] = None
+    masking_system_template = None if masking_prompt is None else masking_prompt["system_prompt"]
+    masking_user_template = None if masking_prompt is None else masking_prompt["user_prompt"]
+    termination_transcript = ""
+    if combined_td_active and td_policy.prompt_name:
+        async with pool.acquire() as conn:
+            td_prompt = await load_prompt_by_name(conn, td_policy.prompt_name, TERMINATION_DETECTION_ANALYSIS_TYPE)
+        live_session_date = first_session_date(inputs["rows"])
+        full_td_conversation = build_conversation(inputs["rows"], ())
+        masking_system_template = append_termination_to_masking_system_prompt(
+            masking_prompt["system_prompt"], td_prompt["system_prompt"], inputs["session_type"],
+            session_date=live_session_date,
+        )
+        termination_transcript = termination_transcript_section(full_td_conversation.text)
+
+    td_state: Dict[str, Any] = {"detected": None, "reason": None, "usage": None}
+
+    class TerminationDetectedStop(Exception):
+        """Internal control-flow signal to skip metadata_extraction when combined masking detects termination."""
+
     # One record per call: whether it was made and, when it came back, its usage (to log a call that worked even
     # when a later one failed; a masking call that worked before a failed extraction call still cost tokens).
     calls: Dict[str, Dict[str, Any]] = {
@@ -825,6 +876,16 @@ async def extract_submission(
                 failure.purpose = purpose
             else:
                 calls[purpose]["usage"] = usage if isinstance(usage, dict) else {}
+                if purpose == "masking" and combined_td_active:
+                    cleaned_answer, detected, reason = extract_termination_from_combined_response(
+                        answer, session_type=inputs["session_type"]
+                    )
+                    td_state["detected"] = detected
+                    td_state["reason"] = reason
+                    td_state["usage"] = usage if isinstance(usage, dict) else {}
+                    if detected is True:
+                        raise TerminationDetectedStop()
+                    return cleaned_answer, usage
                 return answer, usage
             # Raised outside the handler: no __cause__ / __context__, so the provider's error text (which can echo
             # the prompt) reaches neither llm_logs nor the Temporal failure history.
@@ -832,7 +893,7 @@ async def extract_submission(
         return call_llm
 
     masking_step = None if masking_prompt is None else MaskingStep(
-        masking_prompt["system_prompt"], masking_prompt["user_prompt"], make_call("masking"))
+        masking_system_template, masking_user_template, make_call("masking"), termination_transcript)
 
     async def log_call(purpose: str, error: Optional[Exception], usage: Any, response: Any = None) -> None:
         version = masking_version_id if purpose == "masking" else prompt_version_id
@@ -843,6 +904,34 @@ async def extract_submission(
         run = await asyncio.to_thread(
             extract, inputs["rows"], config, prompt["system_prompt"], prompt["user_prompt"], make_call("extraction"),
             inputs["closing_keys"], masking_step, tracker.update, inputs["questionnaire_version"], skip_masking,
+        )
+    except TerminationDetectedStop:
+        td_usage = td_state["usage"] or {}
+        tracker.update(STAGE_PII_MASKING, "success", usage=td_usage)
+        tracker.update(STAGE_TERMINATION_DETECTION, "success")
+        tracker.update(STAGE_METADATA_EXTRACTION, "skipped", reason="detected_termination")
+        if write:
+            m_pt, m_ct, m_meta = split_llm_usage(td_usage)
+            combined_log = {
+                "model_name": llm["model"],
+                "analysis_type": PII_MASKING_ANALYSIS_TYPE,
+                "prompt_version_id": str(masking_version_id),
+                "prompt_tokens": m_pt,
+                "completion_tokens": m_ct,
+                "status": "success",
+                "meta_data": m_meta if len(m_meta) > 0 else None,
+            }
+            async with pool.acquire() as conn:
+                await save_termination_detection_result(
+                    conn, submission_id, tenant_code, True, td_state["reason"],
+                    llm_log=combined_log, stages=tracker.stages,
+                    input_fingerprint=inputs["fingerprint"],
+                )
+        return SubmissionOutcome(
+            submission_id, tenant_code, inputs["session_type"], inputs["questionnaire_version"],
+            None, llm["model"], config_version_id, masking_version_id, write,
+            {}, td_prompt["name"] if td_prompt is not None else "", tracker.stages,
+            detected_termination=True, termination_justification=td_state["reason"],
         )
     except Exception as exc:
         exc.stages = tracker.stages
@@ -857,6 +946,8 @@ async def extract_submission(
         # No call was made (no respondent answer, an oversized message ...): say so, so the stage list is never empty.
         for skipped in ([STAGE_PII_MASKING] if masking_step is not None else []) + [STAGE_METADATA_EXTRACTION]:
             tracker.update(skipped, "skipped", reason=run.skip_reason)
+    elif combined_td_active and td_state["detected"] is not None:
+        tracker.update(STAGE_TERMINATION_DETECTION, "success")
 
     if write:
         llm_log = None
@@ -891,6 +982,28 @@ async def extract_submission(
                                "extraction": run.response},
                     config=config, metadata_only=skip_masking,
                 )
+                if combined_td_active and td_state["detected"] is False:
+                    meta_patch = {
+                        "termination": {
+                            "detected_termination": False,
+                            "termination_reason": None,
+                            "termination_checked_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                    }
+                    await conn.execute(
+                        """
+                        UPDATE feedback_submissions
+                        SET completion_status = CASE
+                                WHEN completion_status = 'TERMINATED'
+                                THEN COALESCE(NULLIF(meta_data -> 'termination' ->> 'previous_completion_status', 'TERMINATED'), 'COMPLETED')
+                                ELSE completion_status
+                            END,
+                            meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                            updated_at = now()
+                        WHERE submission_id = $1 AND tenant_code = $2
+                        """,
+                        submission_id, tenant_code, json.dumps(meta_patch),
+                    )
             except StaleExtractionError as exc:
                 stale = exc
             except Exception as exc:
@@ -919,4 +1032,222 @@ async def extract_submission(
         submission_id, tenant_code, inputs["session_type"], inputs["questionnaire_version"], run, llm["model"],
         config_version_id, prompt_version_id, write, {f.name: (KIND_CATEGORY if len(f.bands) > 0 else f.kind) for f in config.fields}, prompt["name"],
         tracker.stages,
+        detected_termination=td_state["detected"],
+        termination_justification=td_state["reason"],
     )
+
+
+async def save_termination_detection_result(
+    conn,
+    submission_id: str,
+    tenant_code: str,
+    detected_termination: bool,
+    termination_reason: Optional[str],
+    *,
+    llm_log: Optional[Mapping[str, Any]] = None,
+    stages: Optional[List[Dict[str, Any]]] = None,
+    input_fingerprint: Optional[str] = None,
+) -> None:
+    """
+    Persists termination-detection outcome without adding any new DB column:
+    - Stores `termination` (`detected_termination`, `termination_reason`, and `termination_checked_at`)
+      inside `feedback_submissions.meta_data`.
+    - Appends the `termination_detection` step (with stage details) into `submissions.process_status`.
+    - When `detected_termination` is True, sets `feedback_submissions.completion_status = 'TERMINATED'`,
+      `submissions.status = 'terminated'`, and `submissions.process_status.status = 'terminated'`.
+    - Locks `submissions` before `feedback_submissions` to match ingestion and `save_extraction`.
+    """
+    now_iso = datetime.now(timezone.utc).isoformat()
+    meta_patch = {
+        "termination": {
+            "detected_termination": bool(detected_termination),
+            "termination_reason": termination_reason if detected_termination else None,
+            "termination_checked_at": now_iso,
+        }
+    }
+    step_status = "terminated" if detected_termination else "success"
+    step_entry: Dict[str, Any] = {
+        "name": STAGE_TERMINATION_DETECTION,
+        "error": None,
+        "stages": list(stages) if stages else [],
+        "status": step_status,
+        "completed_timestamp": now_iso,
+    }
+    async with conn.transaction():
+        if input_fingerprint is not None:
+            # Lock rows in the same order as ingestion / save_extraction before checking the fingerprint.
+            await conn.fetchval(
+                "SELECT 1 FROM submissions WHERE submission_id = $1 AND tenant_code = $2 FOR UPDATE",
+                submission_id, tenant_code,
+            )
+            await conn.fetchval(
+                "SELECT 1 FROM feedback_submissions WHERE submission_id = $1 AND tenant_code = $2 FOR UPDATE",
+                submission_id, tenant_code,
+            )
+            current = rows_fingerprint(await conn.fetch(_ROWS_SQL, submission_id, tenant_code))
+            if current != input_fingerprint:
+                raise StaleExtractionError(
+                    f"feedback session {submission_id} changed while termination detection was running; "
+                    f"nothing was written, it must run again on the new content"
+                )
+        if detected_termination:
+            await conn.execute(
+                """
+                UPDATE feedback_submissions
+                SET meta_data = jsonb_set(
+                        COALESCE(meta_data, '{}'::jsonb),
+                        '{termination}',
+                        $4::jsonb || jsonb_build_object(
+                            'previous_completion_status',
+                            CASE
+                                WHEN completion_status <> 'TERMINATED' THEN completion_status
+                                ELSE COALESCE(meta_data -> 'termination' ->> 'previous_completion_status', 'COMPLETED')
+                            END
+                        ),
+                        true
+                    ),
+                    completion_status = $3,
+                    updated_at = now()
+                WHERE submission_id = $1 AND tenant_code = $2
+                """,
+                submission_id, tenant_code, COMPLETION_TERMINATED, json.dumps(meta_patch["termination"]),
+            )
+        else:
+            await conn.execute(
+                """
+                UPDATE feedback_submissions
+                SET completion_status = CASE
+                        WHEN completion_status = 'TERMINATED'
+                        THEN COALESCE(NULLIF(meta_data -> 'termination' ->> 'previous_completion_status', 'TERMINATED'), 'COMPLETED')
+                        ELSE completion_status
+                    END,
+                    meta_data = COALESCE(meta_data, '{}'::jsonb) || $3::jsonb,
+                    updated_at = now()
+                WHERE submission_id = $1 AND tenant_code = $2
+                """,
+                submission_id, tenant_code, json.dumps(meta_patch),
+            )
+        if llm_log is not None:
+            await insert_llm_log(
+                conn, submission_id, tenant_code,
+                llm_log["model_name"], llm_log["analysis_type"], llm_log["prompt_version_id"],
+                llm_log["prompt_tokens"], llm_log["completion_tokens"], llm_log["status"],
+                meta_data=llm_log.get("meta_data"),
+            )
+
+
+async def detect_termination_only(
+    pool,
+    submission_id: str,
+    tenant_code: str,
+    *,
+    llm_function: Optional[LlmFunction] = None,
+    llm_overrides: Optional[Mapping[str, Any]] = None,
+    write: bool = True,
+    activity_budget_seconds: Optional[int] = None,
+    on_stage: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
+) -> Dict[str, Any]:
+    """
+    Runs ONLY the `1m_bots_termination_detection` LLM call for a stored feedback session
+    (no `pii_masking`, no `metadata_extraction`). Used by the Temporal-tracked backfill workflow.
+    """
+    if llm_function is None:
+        from app.services.llm import llm_chat_completion
+        llm_function = llm_chat_completion
+    overrides = llm_overrides if llm_overrides is not None else {}
+    started = _monotonic()
+    tracker = StageTracker(submission_id, on_stage, asyncio.get_running_loop())
+
+    async with pool.acquire() as conn:
+        inputs = await load_submission_inputs(conn, submission_id, tenant_code)
+        config: ExtractionConfig = inputs["config_row"]["config"]
+        td_policy = config.termination_detection
+        if not td_policy.enabled or not td_policy.prompt_name:
+            raise ExtractionSetupError(
+                f"termination_detection is not enabled in the active feedback_extraction config for "
+                f"session_type {inputs['session_type']!r} (tenant {tenant_code!r})."
+            )
+        td_prompt = await load_prompt_by_name(conn, td_policy.prompt_name, TERMINATION_DETECTION_ANALYSIS_TYPE)
+
+    td_overrides = dict(overrides)
+    if td_overrides.get("llm_model") is None and td_policy.llm_model is not None:
+        td_overrides["llm_model"] = td_policy.llm_model
+    llm = resolve_llm_settings(config, td_overrides)
+    if activity_budget_seconds is not None:
+        llm["timeout"] = clamp_llm_timeout(llm["timeout"], activity_budget_seconds, _monotonic() - started)
+
+    conversation = build_conversation(inputs["rows"], ())
+    if conversation.respondent_answers == 0:
+        # Both live and backfill agree: zero respondent answers is a drop-off, not terminated.
+        tracker.update(STAGE_TERMINATION_DETECTION, "skipped", reason="no_respondent_answers")
+        if write:
+            async with pool.acquire() as conn:
+                await save_termination_detection_result(
+                    conn, submission_id, tenant_code, False, None, llm_log=None, stages=tracker.stages
+                )
+        return {
+            "status": "success",
+            "submission_id": submission_id,
+            "detected_termination": False,
+            "termination_reason": None,
+            "stages": tracker.stages,
+        }
+
+    session_date = first_session_date(inputs["rows"])
+    prompt_text = render_termination_prompt(
+        td_prompt["system_prompt"], td_prompt["user_prompt"], inputs["session_type"], conversation,
+        session_date=session_date,
+    )
+    tracker.update(STAGE_TERMINATION_DETECTION, "running")
+    try:
+        answer, usage = await asyncio.to_thread(
+            llm_function, prompt_text,
+            model=llm["model"], max_tokens=llm["max_tokens"], timeout=llm["timeout"],
+        )
+    except Exception as exc:  # noqa: BLE001
+        failure = sanitize_llm_error(exc)
+        tracker.update(STAGE_TERMINATION_DETECTION, "failed", reason=type(failure).__name__)
+        failure.stages = tracker.stages
+        if write:
+            await _log_failed_call(
+                pool, submission_id, tenant_code, llm["model"], td_prompt["id"], failure, {},
+                TERMINATION_DETECTION_ANALYSIS_TYPE, None,
+            )
+        raise failure
+
+    try:
+        detected, reason = parse_termination_response(answer, session_type=inputs["session_type"])
+    except ExtractionOutputError as exc:
+        tracker.update(STAGE_TERMINATION_DETECTION, "failed", reason="invalid_output")
+        exc.stages = tracker.stages
+        if write:
+            await _log_failed_call(
+                pool, submission_id, tenant_code, llm["model"], td_prompt["id"], exc, usage,
+                TERMINATION_DETECTION_ANALYSIS_TYPE, answer,
+            )
+        raise
+
+    prompt_tokens, completion_tokens, usage_meta = split_llm_usage(usage)
+    tracker.update(STAGE_TERMINATION_DETECTION, "success", usage=usage)
+    if write:
+        td_log = {
+            "model_name": llm["model"],
+            "analysis_type": TERMINATION_DETECTION_ANALYSIS_TYPE,
+            "prompt_version_id": str(td_prompt["id"]),
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "status": "success",
+            "meta_data": usage_meta if len(usage_meta) > 0 else None,
+        }
+        async with pool.acquire() as conn:
+            await save_termination_detection_result(
+                conn, submission_id, tenant_code, detected, reason, llm_log=td_log, stages=tracker.stages,
+                input_fingerprint=inputs["fingerprint"],
+            )
+    return {
+        "status": "terminated" if detected else "success",
+        "submission_id": submission_id,
+        "detected_termination": detected,
+        "termination_reason": reason,
+        "stages": tracker.stages,
+    }

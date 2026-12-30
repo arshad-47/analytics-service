@@ -95,19 +95,19 @@ def test_four_persona_blocks_each_with_a_leader_category_and_a_program():
 
 def test_every_config_json_is_dollar_quoted_two_space_indented_and_stable():
     raws = re.findall(r"\$cfg\$\n(.*?)\n\$cfg\$::jsonb", SQL, re.DOTALL)
-    assert len(raws) == 22                 # 11 version-1 rows + Parent v2 + 4 category-update + 4 district-list versions + state list + district list
+    assert len(raws) == 26                 # 11 version-1 rows + Parent v2 + 4 category-update + 4 district-list versions + state list + district list + 4 termination-detection versions
     for raw in raws:
         assert json.dumps(json.loads(raw), indent=2, ensure_ascii=False) == raw      # a diff of the file stays readable
         assert raw.startswith("{\n  ")
-    assert SQL.count("$cfg$") == 44
+    assert SQL.count("$cfg$") == 52
 
 
 def test_the_file_has_no_other_dollar_quote_and_only_inserts():
-    assert re.findall(r"\$[A-Za-z_]*\$", SQL) == ["$cfg$"] * 44
+    assert re.findall(r"\$[A-Za-z_]*\$", SQL) == ["$cfg$"] * 52
     statements = _statements()
     # +1 deactivate UPDATE +1 v2 INSERT for Parent_Voice, +4 UPDATE +4 INSERT for the category-update extraction versions,
     # the same for the district-list versions, state list (2) and district list (2)
-    assert len(statements) == 1 + 4 * 2 + 11 * 2 + 2 + 4 * 2 + 4 * 2 + 2 * 2
+    assert len(statements) == 1 + 4 * 2 + 11 * 2 + 2 + 4 * 2 + 4 * 2 + 2 * 2 + 4 * 2
     for statement in statements:
         assert statement.startswith(("INSERT INTO ", "UPDATE config_version")), statement[:60]
 
@@ -140,7 +140,7 @@ def test_the_tenant_insert_never_touches_an_existing_tenant_and_every_other_inse
             assert "EXISTS (SELECT 1 FROM tenant WHERE code = 'mitra')" in statement
             assert "EXISTS (SELECT 1 FROM programs WHERE id = " in statement or "_list', NULL, 'mitra'" in statement
         elif statement.startswith("INSERT INTO config_version"):
-            m = re.search(r"SELECT '([0-9a-f-]{36})'::uuid, (\d+), TRUE", statement)
+            m = re.search(r"SELECT(?:\s+gen_random_uuid\(\),)?\s+'([0-9a-f-]{36})'::uuid,\s+(\d+),\s+TRUE", statement)
             config_id, version = m.group(1), int(m.group(2))
             assert f"EXISTS (SELECT 1 FROM config WHERE id = '{config_id}'::uuid)" in statement
             if version == 1:
