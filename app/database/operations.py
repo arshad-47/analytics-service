@@ -737,7 +737,24 @@ async def _write_feedback_submission(
                 completion_status = CASE
                     WHEN feedback_submissions.completion_status IN ($6, $11) THEN feedback_submissions.completion_status
                     ELSE EXCLUDED.completion_status END,
-                meta_data = COALESCE(feedback_submissions.meta_data, '{}'::jsonb) || COALESCE(EXCLUDED.meta_data, '{}'::jsonb),
+                meta_data = CASE
+                    WHEN feedback_submissions.completion_status = $11
+                    THEN jsonb_set(
+                        COALESCE(feedback_submissions.meta_data, '{}'::jsonb) || COALESCE(EXCLUDED.meta_data, '{}'::jsonb),
+                        '{termination,previous_completion_status}',
+                        to_jsonb(
+                            CASE
+                                WHEN EXCLUDED.completion_status = $6 THEN $6
+                                ELSE COALESCE(
+                                    NULLIF(feedback_submissions.meta_data -> 'termination' ->> 'previous_completion_status', $11),
+                                    EXCLUDED.completion_status
+                                )
+                            END
+                        ),
+                        true
+                    )
+                    ELSE COALESCE(feedback_submissions.meta_data, '{}'::jsonb) || COALESCE(EXCLUDED.meta_data, '{}'::jsonb)
+                END,
                 updated_at = now()
             WHERE feedback_submissions.source IS DISTINCT FROM EXCLUDED.source
                OR feedback_submissions.session_type IS DISTINCT FROM EXCLUDED.session_type

@@ -1076,6 +1076,15 @@ async def save_termination_detection_result(
     }
     async with conn.transaction():
         if input_fingerprint is not None:
+            # Lock rows in the same order as ingestion / save_extraction before checking the fingerprint.
+            await conn.fetchval(
+                "SELECT 1 FROM submissions WHERE submission_id = $1 AND tenant_code = $2 FOR UPDATE",
+                submission_id, tenant_code,
+            )
+            await conn.fetchval(
+                "SELECT 1 FROM feedback_submissions WHERE submission_id = $1 AND tenant_code = $2 FOR UPDATE",
+                submission_id, tenant_code,
+            )
             current = rows_fingerprint(await conn.fetch(_ROWS_SQL, submission_id, tenant_code))
             if current != input_fingerprint:
                 raise StaleExtractionError(

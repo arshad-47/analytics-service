@@ -156,7 +156,7 @@ async def feedback_metadata_extraction_activity(params: Dict[str, Any]) -> Dict[
 
     if getattr(outcome, "detected_termination", False) is True:
         return {
-            "status": "terminated",
+            "status": "success",
             "detected_termination": True,
             "llm_called": True,
             "stages": outcome.stages,
