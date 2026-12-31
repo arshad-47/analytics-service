@@ -863,7 +863,7 @@ def parse_extraction_config(raw: Any, lists: Optional[Mapping[str, Any]] = None)
         )
     return ExtractionConfig(persona.strip(), session_type.strip(), tuple(fields), pii_types, llm, prompt_name,
                             pii_descriptions, limits, pii_policy, placeholders, prompt_variables, submission_columns,
-                            termination_policy)
+                            termination_detection=termination_policy)
 
 
 # ------------------------------------------------------------------------------------------------ conversation
