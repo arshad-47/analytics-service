@@ -2161,7 +2161,8 @@ Check in this order and return the first that applies: NO_CONSENT, then the age 
 
 ## NO_CONSENT (every persona)
 The consent question is the first question that asks whether the respondent agrees to start or continue ("can we get started?").
-Terminated only if the bot ended the conversation right after it: the next bot message is a thank-you or closing message and the bot asked no further question. This holds whatever the reply was: "no", "maybe", gibberish, an emoji or anything unclear.
+If the bot only repeats or rephrases it (for example after an unclear reply, an off-topic message or a question from the respondent), this is still the consent question, not "another question".
+Terminated only if the bot ended the conversation right after it: the next bot message is a thank-you or closing message (e.g. `THANK_YOU` / `THANKYOU`) and the bot asked no further question. This holds whatever the reply was: "no", "maybe", gibberish (e.g. "xyzabc", "dcsdcs"), an emoji, an off-topic comment/question, or anything unclear. Even if the bot re-asks consent once and then closes with a thank-you message, it is still `NO_CONSENT`.
 NOT terminated when:
 - the reply is yes;
 - the reply is no or unclear but the bot goes on with another question (newer questionnaires keep asking; the respondent may answer or leave), even if the respondent then leaves;
@@ -2171,7 +2172,8 @@ A thank-you at the end of a conversation that went through the feedback question
 ## Age rules (Youth_Voice and General_Public_Voice)
 The age is the respondent's answer to the age question, not any other number (class, phone number, a child's age). If the respondent corrects it before any redirect/rejection, use the last age they gave to the age question. However, if the bot already rejected or redirected the respondent's age (for example by sending a redirect link) and closed with a thank-you message, use the age that triggered the redirect — do not let a later reply override it. Read ages in digits or words, in any language ("बारह", "pandrah saal", "eleven"), with or without units. For a date of birth, work out the age at the session date; if the exact age cannot be told because the date is near a boundary, return false. For a range ("20-25"), decide only if every age in it gives the same reason; otherwise return false.
 - Youth_Voice: age 0 to 11 is AGE_BELOW_12; age 26 to 150 is AGE_ABOVE_25; ages 12 to 25 are eligible.
-- General_Public_Voice: age 0 to 11 is AGE_BELOW_12; age 12 to 25 is AGE_12_TO_25 (redirected to the youth bot); ages 26 to 150 are eligible.
+- General_Public_Voice: age 0 to 11 is AGE_BELOW_12; age 12 to 25 (e.g. "22 yrs") is AGE_12_TO_25 (redirected to the youth bot); ages 26 to 150 are eligible.
+- Note on redirects: a redirect does not change the age ranges. If the age is ineligible for this persona, return its reason even if the conversation continues. If the age is eligible, do not return an age reason because of the redirect.
 - INVALID_AGE: the age is above 150 or negative; or the reply is clearly not an age and the conversation shows the bot rejected it (it then ended, redirected or showed an error and asked no feedback question). A reply that is only hard to read, after which the bot carried on with feedback questions, is NOT invalid: return false.
 An ineligible age terminates the conversation even if the conversation carries on afterwards.
 
